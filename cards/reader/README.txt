@@ -1,0 +1,1 @@
+Card reader: Tesseract.js 7.0.0 and tesseract.js-core 7.0.0 (Apache License 2.0, see LICENSE-tesseract.txt), English model from tessdata (Apache 2.0). Runs entirely in the browser; card photos never leave the device.

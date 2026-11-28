@@ -26,7 +26,7 @@
 @font-face{font-family:"Figtree";src:url(/assets/fonts/figtree-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Figtree";src:url(/assets/fonts/figtree-500.woff2) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"Figtree";src:url(/assets/fonts/figtree-600.woff2) format("woff2");font-weight:600;font-display:swap}
-/* Layout: a kids-first front door. The night sky and keycaps stay; four big game tiles sit right under a short hero; grown-up stuff is one quiet line that leads to /about/. */
+/* Layout: a kids-first front door. The night sky and keycaps stay; big game tiles sit right under a short hero; grown-up stuff is one quiet line that leads to /about/. */
 :root{
   --bg:#0B0D1F;
   --surface:rgba(255,255,255,.06);
@@ -102,8 +102,11 @@ section{padding-block:18px;scroll-margin-top:84px}
 .sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 h2{font-family:var(--display);font-weight:800;font-size:clamp(28px,4vw,40px);letter-spacing:-.03em;line-height:1;margin:0}
 .sechead p{margin:0;color:var(--muted);font-size:15px}
-.games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
-@media (max-width:1100px){.games{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* five tiles: three on top, two centred under them */
+.games{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px}
+.games>.game{grid-column:span 2}
+.games>.game:nth-child(4){grid-column:2/span 2}
+@media (max-width:1100px){.games{grid-template-columns:repeat(4,minmax(0,1fr))}.games>.game:nth-child(4){grid-column:auto/span 2}.games>.game:last-child:nth-child(odd){grid-column:2/span 2}}
 .game{display:grid;grid-template-rows:auto 1fr auto;gap:14px;padding:14px 14px 20px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);text-decoration:none;transition:transform .2s ease,border-color .2s,background .2s;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .game:hover{transform:translateY(-4px);border-color:var(--c);background:rgba(255,255,255,.09)}
 .game:active{transform:translateY(0) scale(.98)}
@@ -114,6 +117,7 @@ h2{font-family:var(--display);font-weight:800;font-size:clamp(28px,4vw,40px);let
 .g2{--c:var(--aqua);--bgp:linear-gradient(140deg,#2EC4B6,#8E5CF7)}
 .g3{--c:var(--violet);--bgp:linear-gradient(140deg,#8E5CF7,#2EC4B6 90%)}
 .g4{--c:var(--marigold);--bgp:linear-gradient(140deg,#FFB627,#FF5E5B 95%)}
+.g5{--c:var(--aqua);--bgp:linear-gradient(140deg,#1F2A6B,#2EC4B6 110%)}
 .kc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;width:62%;transform:rotate(-6deg)}
 .kc span{aspect-ratio:1;border-radius:14px;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:clamp(20px,2.6vw,30px);color:var(--dark);background:rgba(255,255,255,.92);box-shadow:inset 0 -5px 0 rgba(0,0,0,.18),0 8px 18px rgba(0,0,0,.2)}
 .kc span.on{background:var(--marigold)}
@@ -153,6 +157,7 @@ footer a{color:var(--muted)}
 
 @media (max-width:900px){
   .games{grid-template-columns:1fr}
+  .games>.game,.games>.game:nth-child(4),.games>.game:last-child:nth-child(odd){grid-column:auto}
   .game{grid-template-columns:minmax(0,132px) minmax(0,1fr);grid-template-rows:auto auto;column-gap:16px;row-gap:14px;padding:12px 12px 14px;align-items:center}
   .pic{aspect-ratio:1;grid-row:1}
   .kc{width:74%;gap:5px}.kc span{border-radius:9px;font-size:16px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
@@ -244,6 +249,17 @@ footer a{color:var(--muted)}
         </div>
         <div class="gtext"><h3>Hello Hatch</h3><p>Learn Spanish, Chinese and Hindi.</p></div>
         <span class="go">Play <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5v13l10-6.5z" fill="currentColor"/></svg></span>
+      </a>
+
+      <a class="game g5" href="/cards/">
+        <div class="pic" aria-hidden="true">
+          <svg viewBox="0 0 220 180"><g transform="rotate(-10 80 92)"><rect x="40" y="24" width="84" height="120" rx="10" fill="#fff"/><rect x="48" y="32" width="68" height="48" rx="5" fill="#FFB627"/><path d="M58 72l12-16 10 10 8-6 18 12z" fill="#FF5E5B"/><rect x="48" y="88" width="56" height="7" rx="3.5" fill="#C9C3E6"/><rect x="48" y="101" width="40" height="7" rx="3.5" fill="#C9C3E6"/><rect x="48" y="122" width="30" height="10" rx="5" fill="#2EC4B6"/></g>
+            <g transform="rotate(8 140 96)"><rect x="98" y="30" width="84" height="120" rx="10" fill="#fff"/><rect x="106" y="38" width="68" height="48" rx="5" fill="#8E5CF7"/><circle cx="140" cy="62" r="14" fill="#FFD166"/><rect x="106" y="94" width="56" height="7" rx="3.5" fill="#C9C3E6"/><rect x="106" y="107" width="40" height="7" rx="3.5" fill="#C9C3E6"/><rect x="106" y="128" width="30" height="10" rx="5" fill="#FF8FB1"/></g>
+            <g><circle cx="160" cy="132" r="26" fill="none" stroke="#14122B" stroke-width="9"/><circle cx="160" cy="132" r="26" fill="rgba(255,255,255,.35)"/><path d="M179 151l20 20" stroke="#14122B" stroke-width="11" stroke-linecap="round"/></g>
+            <g fill="#FFD166"><path d="M28 34l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/><path d="M196 34l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/></g></svg>
+        </div>
+        <div class="gtext"><h3>Card Scout</h3><p>See what your Pokémon cards are worth.</p></div>
+        <span class="go">Scan <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5v13l10-6.5z" fill="currentColor"/></svg></span>
       </a>
     </div>
   </section>

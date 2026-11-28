@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Card Scout</title>
+<meta name="description" content="Scan a Pokémon card, see what it's worth, and keep it in your binder.">
+<meta name="theme-color" content="#0B0D1F">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+/* fonts are served from this site (SIL Open Font License), no third-party requests */
+@font-face{font-family:"Bricolage Grotesque";src:url(/assets/fonts/bricolage.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Figtree";src:url(/assets/fonts/figtree-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Figtree";src:url(/assets/fonts/figtree-600.woff2) format("woff2");font-weight:600;font-display:swap}
+/* Card Scout: a trading-card binder on the family site's night sky. Teal for "scan", marigold for money. */
+:root{
+  --bg:#0B0D1F; --bg2:#14122B; --panel:#1B1938; --panel2:#24214A;
+  --line:rgba(255,255,255,.12); --ink:#F4F2FF; --muted:#A9A8C6;
+  --aqua:#2EC4B6; --marigold:#FFB627; --coral:#FF5E5B; --violet:#8E5CF7; --mint:#7BE0A6;
+  --display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
+  --body:"Figtree","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh;background:radial-gradient(1200px 600px at 80% -10%,rgba(142,92,247,.25),transparent 60%),radial-gradient(900px 500px at -10% 10%,rgba(46,196,182,.18),transparent 60%),var(--bg);background-attachment:fixed;color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--marigold);outline-offset:3px;border-radius:12px}
+[hidden]{display:none!important}
+.wrap{max-width:1100px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 40px)}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap}
+.chip:hover{background:rgba(255,255,255,.1)}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
+.brand b{font-family:var(--display);font-weight:800;font-size:24px;letter-spacing:-.02em}
+.logo{width:40px;height:40px;flex:none}
+
+h1,h2,h3{font-family:var(--display);letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,46px);font-weight:800}
+h2{font-size:clamp(24px,3.6vw,32px);font-weight:800}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 24px;border-radius:999px;border:0;background:var(--aqua);color:#0B1F1D;font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:-.01em;box-shadow:0 6px 0 rgba(0,0,0,.25);transition:transform .1s}
+.btn:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.btn.gold{background:var(--marigold);color:#2A1B00}
+.btn.ghost{background:rgba(255,255,255,.08);color:var(--ink);box-shadow:none;border:1px solid var(--line)}
+.btn.danger{background:var(--coral);color:#2B0606}
+.btn.sm{min-height:44px;font-size:16px;padding:0 18px}
+.btn[disabled]{opacity:.5;pointer-events:none}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+
+/* collectors */
+.hero{display:grid;gap:8px;margin:6px 0 22px}
+.collectors{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.who{display:grid;gap:10px;justify-items:center;padding:22px 16px 18px;border-radius:26px;background:var(--panel);border:2px solid transparent;text-align:center;transition:transform .15s,border-color .15s}
+.who:hover{transform:translateY(-3px);border-color:var(--c,var(--aqua))}
+.badge{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:44px;background:var(--c,var(--aqua));box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
+.who b{font-family:var(--display);font-size:24px;font-weight:800}
+.who span{color:var(--muted);font-size:15px}
+.who.add{border:2px dashed var(--line);background:transparent}
+.who.add .badge{background:rgba(255,255,255,.08);font-size:40px}
+
+/* binder header */
+.bhead{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;padding:18px;border-radius:28px;background:linear-gradient(135deg,var(--panel2),var(--panel));border:1px solid var(--line);margin-bottom:16px}
+.bhead .badge{width:72px;height:72px;font-size:38px}
+.worth{display:grid;gap:2px}
+.worth .lbl{color:var(--muted);font-weight:600;font-size:15px}
+.worth .big{font-family:var(--display);font-weight:800;font-size:clamp(38px,7vw,60px);color:var(--marigold);line-height:1;letter-spacing:-.03em}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.actions .btn{min-height:70px;font-size:22px}
+@media (max-width:520px){.actions .btn{font-size:18px;padding:0 12px}}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 14px}
+.tools .sp{margin-right:auto;color:var(--muted);font-size:15px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:9px 14px;font-weight:600;font-size:14px;color:var(--muted)}
+.seg button.on{background:rgba(255,255,255,.12);color:var(--ink)}
+
+/* card grids */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+@media (max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+.tile{position:relative;display:grid;gap:6px;padding:8px 8px 10px;border-radius:18px;background:var(--panel);border:2px solid transparent;text-align:left;transition:transform .12s,border-color .12s}
+.tile:hover{transform:translateY(-3px);border-color:var(--aqua)}
+.tile .im{aspect-ratio:63/88;border-radius:10px;background:rgba(255,255,255,.05);overflow:hidden;display:grid;place-items:center}
+.tile img{width:100%;height:100%;object-fit:contain;display:block}
+.tile .nm{font-weight:600;font-size:15px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .st{color:var(--muted);font-size:13px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .pr{font-family:var(--display);font-weight:800;color:var(--marigold);font-size:18px}
+.tile .qty{position:absolute;top:2px;right:2px;min-width:34px;height:34px;padding:0 8px;border-radius:999px;background:var(--marigold);color:#2A1B00;font-family:var(--display);font-weight:800;display:grid;place-items:center;font-size:16px;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+.tile.best{border-color:var(--marigold)}
+.tile .tag{position:absolute;top:2px;left:2px;padding:3px 10px;border-radius:999px;background:var(--marigold);color:#2A1B00;font-weight:800;font-size:12px}
+.ph{display:grid;place-items:center;text-align:center;padding:10px;font-family:var(--display);font-weight:800;font-size:16px;color:var(--muted)}
+.empty{padding:34px 20px;border-radius:24px;border:2px dashed var(--line);text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-family:var(--display);font-size:24px;margin-bottom:6px}
+
+/* scanner */
+.scan{display:grid;gap:14px}
+.cam{position:relative;width:100%;max-width:760px;margin:0 auto;aspect-ratio:4/3;border-radius:26px;overflow:hidden;background:#000;border:1px solid var(--line)}
+@media (max-width:600px){.cam{aspect-ratio:3/4}}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam video.mirror{transform:scaleX(-1)}
+.guide{position:absolute;left:50%;top:50%;height:84%;aspect-ratio:63/88;transform:translate(-50%,-50%);border-radius:18px;box-shadow:0 0 0 2000px rgba(5,6,18,.55);border:4px solid var(--aqua)}
+.guide::before,.guide::after{content:"";position:absolute;left:8%;right:8%;border:2px dashed rgba(255,255,255,.65);border-radius:8px}
+.guide::before{top:1.5%;height:10%}
+.guide::after{bottom:1.5%;height:10%}
+.guide i{position:absolute;left:0;right:0;text-align:center;font-style:normal;font-weight:700;font-size:13px;color:#fff;text-shadow:0 1px 3px #000}
+.guide i.a{top:12.5%}.guide i.b{bottom:12.5%}
+.cam.busy .guide{border-color:var(--marigold);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{border-color:#fff}}
+.say{max-width:760px;width:100%;margin:0 auto;padding:12px 16px;border-radius:16px;background:var(--panel);text-align:center;font-weight:600;min-height:50px}
+.cam .off{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted)}
+.snaprow{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.snap{min-height:76px;min-width:220px;font-size:26px}
+.hint{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.hint div{padding:12px;border-radius:16px;background:var(--panel);font-size:15px;text-align:center}
+.hint b{display:block;font-size:24px}
+@media (max-width:520px){.hint div{font-size:13px;padding:10px 6px}}
+
+/* typed search */
+.search{display:grid;grid-template-columns:1fr 150px auto;gap:10px;align-items:end;margin:10px 0 18px}
+@media (max-width:620px){.search{grid-template-columns:1fr 1fr}.search .go{grid-column:1/-1}}
+label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
+.f input,.f select{min-height:54px;padding:0 16px;border-radius:16px;border:2px solid var(--line);background:var(--panel);font-size:19px;width:100%}
+.f input:focus,.f select:focus{border-color:var(--aqua);outline:0}
+
+/* card sheet */
+.sheet{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:16px;background:rgba(5,6,18,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sheet .box{position:relative;width:min(860px,100%);max-height:calc(100vh - 32px);overflow:auto;border-radius:28px;background:var(--bg2);border:1px solid var(--line);padding:20px;display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:22px}
+@media (max-width:700px){.sheet{align-items:end;padding:0}.sheet .box{grid-template-columns:1fr;border-radius:28px 28px 0 0;max-height:94vh;padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px)}.sheet .big-im{max-width:230px;margin:0 auto}}
+.big-im{aspect-ratio:63/88;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.05);display:grid;place-items:center}
+.big-im img{width:100%;height:100%;object-fit:contain;display:block}
+.x{position:absolute;top:12px;right:12px;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-size:22px;z-index:2}
+.info{display:grid;gap:14px;align-content:start}
+.meta{color:var(--muted);font-size:15px}
+.val{padding:16px;border-radius:20px;background:var(--panel)}
+.val .big{font-family:var(--display);font-weight:800;font-size:46px;line-height:1;color:var(--marigold)}
+.val .src{color:var(--muted);font-size:13px;margin-top:6px}
+.kinds{display:grid;gap:8px}
+.kind{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:8px 16px;border-radius:16px;border:2px solid var(--line);background:transparent;text-align:left;font-weight:600}
+.kind.on{border-color:var(--aqua);background:rgba(46,196,182,.12)}
+.kind em{font-style:normal;font-family:var(--display);font-weight:800;color:var(--marigold)}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.step button{width:52px;height:52px;border:0;background:rgba(255,255,255,.06);font-size:26px;font-weight:800}
+.step span{min-width:54px;text-align:center;font-family:var(--display);font-weight:800;font-size:22px}
+
+/* modal + toast */
+.modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(5,6,18,.8)}
+.modal .box{width:min(460px,100%);border-radius:26px;background:var(--bg2);border:1px solid var(--line);padding:22px;display:grid;gap:16px}
+.badges{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.badges button{aspect-ratio:1;border-radius:50%;border:3px solid transparent;font-size:32px;background:var(--c)}
+.badges button.on{border-color:#fff;transform:scale(1.06)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateX(-50%);z-index:60;padding:14px 22px;border-radius:999px;background:var(--marigold);color:#2A1B00;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:var(--aqua);animation:sp 0.8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.status{display:flex;gap:12px;align-items:center;justify-content:center;padding:14px;color:var(--muted);font-weight:600}
+.foot{margin-top:34px;color:var(--muted);font-size:13px;line-height:1.5;text-align:center}
+.foot a{color:var(--ink)}
+.progress{height:8px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden}
+.progress i{display:block;height:100%;background:var(--aqua);width:0;transition:width .2s}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="chip" id="home" href="/" hidden>🏡 <span>Games</span></a>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="5" width="24" height="33" rx="4" fill="#8E5CF7" transform="rotate(-10 21 21)"/><rect x="14" y="8" width="24" height="33" rx="4" fill="#FFF4E6" stroke="#14122B" stroke-width="2.5"/><circle cx="26" cy="22" r="7" fill="none" stroke="#2EC4B6" stroke-width="4"/><path d="M31 27l7 7" stroke="#2EC4B6" stroke-width="5" stroke-linecap="round"/><path d="M18 35h10" stroke="#FFB627" stroke-width="3" stroke-linecap="round"/></svg>
+      <b>Card Scout</b>
+    </div>
+    <button class="chip" id="whoChip" hidden></button>
+  </div>
+  <main id="app" aria-live="polite"></main>
+  <p class="foot">Card details and pictures: <a href="https://pokemontcg.io" rel="noopener">Pokémon TCG API</a>. Prices: TCGplayer market prices via <a href="https://tcgdex.dev" rel="noopener">TCGdex</a>, so every value is an estimate.<br>The camera picture stays on this device. Pokémon and the card art belong to their owners; this is a family project and isn't connected to them.</p>
+</div>
+<div id="layer"></div>
+<script src="names.js"></script>
+<script src="read.js"></script>
+<script>
+'use strict';
+/* ---------- small helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = (u) => (typeof u === 'string' && /^https:\/\/(images\.pokemontcg\.io|images\.scrydex\.com|assets\.tcgdex\.net)\//.test(u) ? u : '');
+const money = (n) => (n == null || !isFinite(n) ? '?' : n > 0 && n < 0.01 ? 'under 1¢' : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const today = () => new Date().toISOString().slice(0, 10);
+const niceDate = (d) => { if (!d) return ''; const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: x.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
+const daysAgo = (d) => (d ? Math.floor((Date.now() - new Date(d + 'T12:00:00')) / 864e5) : 999);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function toast(msg, ms = 2600) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+async function getJSON(url, ms = 20000) {
+  const once = async (u) => {
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), ms);
+    try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); }
+    finally { clearTimeout(tm); }
+  };
+  try { return await once(url); }
+  catch (e) {
+    // on the family site, ask it to fetch the card list for us if the browser couldn't reach it directly
+    if (SYNC && !(e && /^http 4/.test(e.message))) return once('/api/cards/lookup?u=' + encodeURIComponent(url));
+    throw e;
+  }
+}
+
+/* ---------- saves (this browser, plus the family site when it runs there) ---------- */
+const KEY = 'cardscout.v1';
+const BADGES = [['⚡', '#FFB627'], ['🔥', '#FF5E5B'], ['💧', '#4DA3FF'], ['🌿', '#7BE0A6'], ['⭐', '#F7D154'], ['🌙', '#8E5CF7'], ['❄️', '#9BE7FF'], ['🪨', '#C9A27E']];
+function fixPlayer(p) {
+  p = p && typeof p === 'object' ? p : {};
+  p.id = typeof p.id === 'string' ? p.id : uid();
+  p.name = String(p.name || 'Collector').slice(0, 16);
+  p.badge = Number.isInteger(p.badge) && p.badge >= 0 && p.badge < BADGES.length ? p.badge : 0;
+  p.cards = Array.isArray(p.cards) ? p.cards.filter((c) => c && typeof c.id === 'string').map(fixCard) : [];
+  p.created = p.created || Date.now();
+  return p;
+}
+function fixCard(c) {
+  c.k = c.k || uid(); c.n = String(c.n || ''); c.s = String(c.s || ''); c.u = String(c.u || '');
+  c.q = Math.max(1, Math.min(99, parseInt(c.q, 10) || 1));
+  c.p = typeof c.p === 'number' && isFinite(c.p) ? c.p : null;
+  c.d = c.d || Date.now();
+  return c;
+}
+function fixSave(s) {
+  s = s && typeof s === 'object' ? s : {};
+  s.players = Array.isArray(s.players) ? s.players.map(fixPlayer) : [];
+  s.deleted = s.deleted && typeof s.deleted === 'object' ? s.deleted : {};
+  s.cur = typeof s.cur === 'string' ? s.cur : '';
+  return s;
+}
+let S;
+try { S = fixSave(JSON.parse(localStorage.getItem(KEY))); } catch (e) { S = fixSave(null); }
+const SYNC = /(^|\.)nikhilharsh\.com$/.test(location.hostname) ? '/api/cards' : null;
+const FP = {};
+const fpOf = (p) => JSON.stringify(Object.assign({}, p, { ts: 0 }));
+for (const p of S.players) FP[p.id] = fpOf(p);
+const syncState = { ok: null };
+let pushT;
+function save() {
+  for (const p of S.players) { const f = fpOf(p); if (FP[p.id] !== f) { p.ts = Date.now(); FP[p.id] = f; } }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  if (SYNC) { clearTimeout(pushT); pushT = setTimeout(syncNow, 1200); }
+}
+let syncing = false, again = false;
+async function syncNow() {
+  if (!SYNC) return;
+  if (syncing) { again = true; return; }
+  syncing = true;
+  try {
+    const res = await fetch(SYNC, { cache: 'no-store' });
+    if (!res.ok) throw new Error('get ' + res.status);
+    const rows = await res.json();
+    const remote = {}; let changed = false;
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r || typeof r.id !== 'string') continue;
+      remote[r.id] = r;
+      const i = S.players.findIndex((p) => p.id === r.id), local = S.players[i];
+      if (r.deleted) {
+        if (local && (local.ts || 0) <= r.updated_at) { S.players.splice(i, 1); if (S.cur === r.id) S.cur = ''; changed = true; }
+        S.deleted[r.id] = Math.max(S.deleted[r.id] || 0, r.updated_at);
+        continue;
+      }
+      if (S.deleted[r.id] >= r.updated_at) continue;
+      if (!local || r.updated_at > (local.ts || 0)) {
+        let data; try { data = JSON.parse(r.data); } catch (e) { continue; }
+        const p = fixPlayer(data); p.id = r.id; p.ts = r.updated_at; FP[p.id] = fpOf(p);
+        if (local) S.players[i] = p; else S.players.push(p);
+        changed = true;
+      }
+    }
+    const puts = [];
+    for (const p of S.players) if (!remote[p.id] || (p.ts || 0) > remote[p.id].updated_at)
+      puts.push(fetch(SYNC + '/' + encodeURIComponent(p.id), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: JSON.stringify(p), updated_at: p.ts || Date.now() }) }));
+    for (const [id, t] of Object.entries(S.deleted)) if (!remote[id] || (!remote[id].deleted && remote[id].updated_at < t))
+      puts.push(fetch(SYNC + '/' + encodeURIComponent(id), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ deleted: true, updated_at: t }) }));
+    const out = await Promise.all(puts);
+    if (out.some((r) => !r.ok)) throw new Error('put');
+    if (changed) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (!busyView()) render(); }
+    syncState.ok = true;
+  } catch (e) { syncState.ok = false; }
+  syncing = false;
+  if (again) { again = false; syncNow(); }
+}
+const me = () => S.players.find((p) => p.id === S.cur) || null;
+const worth = (p) => p.cards.reduce((t, c) => t + (c.p || 0) * c.q, 0);
+const count = (p) => p.cards.reduce((t, c) => t + c.q, 0);
+
+/* ---------- card lookups ----------
+   Finding cards: the Pokémon TCG API (names, numbers, sets, pictures).
+   Prices: TCGdex, which reads TCGplayer's market price every day; the Pokémon TCG API's own (older) price is the backup. */
+const PTCG = 'https://api.pokemontcg.io/v2/cards';
+const DEX = 'https://api.tcgdex.net/v2/en';
+const SELECT = 'id,name,number,rarity,set,images,tcgplayer';
+function qName(name) {
+  return String(name).replace(/[’']/g, '').split(/[^A-Za-z0-9éÉ]+/).filter(Boolean).map((t) => 'name:' + t + '*').join(' ');
+}
+async function findCards({ name, num, total, page = 1 }) {
+  const tries = [];
+  const n = num ? 'number:' + String(num).replace(/^0+(?=\d)/, '') : '';
+  const t = total ? 'set.printedTotal:' + total : '';
+  const nm = name ? qName(name) : '';
+  if (nm && n && t) tries.push([nm, n, t]);
+  if (nm && n) tries.push([nm, n]);
+  if (n && t) tries.push([n, t]);
+  if (nm) tries.push([nm]);
+  for (let i = 0; i < tries.length; i++) {
+    const q = tries[i].join(' ');
+    const d = await getJSON(`${PTCG}?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=48&page=${page}&select=${SELECT}`);
+    const list = (d && d.data) || [];
+    if (!list.length) continue;
+    let cards = list, sure = i === 0 && !!(nm && n && t);
+    if (!sure && total && nm && n && tries[i].length === 2) {
+      // the set size was misread ("65" for "165"): put the sets whose size is one slip away first
+      const near = (c) => ScoutRead.lev(String(total), String((c.set && c.set.printedTotal) || '')) <= 1;
+      const close = list.filter(near);
+      cards = close.concat(list.filter((c) => !near(c)));
+      sure = close.length === 1;
+    }
+    return { cards, sure, near: sure && i > 0, more: d.totalCount > page * 48, step: tries[i] };
+  }
+  return { cards: [], sure: false, more: false };
+}
+const VARIANT_NAMES = { normal: 'Regular', holofoil: 'Holo (shiny picture)', reverseholofoil: 'Reverse holo (shiny frame)', '1steditionholofoil': '1st Edition holo', '1steditionnormal': '1st Edition', '1stedition': '1st Edition', unlimitedholofoil: 'Unlimited holo', unlimited: 'Unlimited', unlimitednormal: 'Unlimited' };
+const vName = (k) => VARIANT_NAMES[k] || (k ? k.replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : 'Regular');
+const fold = ScoutRead.fold;
+let dexSets = null;
+async function getDexSets() {
+  if (dexSets) return dexSets;
+  try { const c = JSON.parse(localStorage.getItem('cardscout.dexsets')); if (c && Date.now() - c.t < 3 * 864e5 && Array.isArray(c.list)) return (dexSets = c.list); } catch (e) {}
+  const list = await getJSON(`${DEX}/sets`);
+  dexSets = (Array.isArray(list) ? list : []).map((s) => ({ id: s.id, name: s.name, official: s.cardCount && s.cardCount.official }));
+  try { localStorage.setItem('cardscout.dexsets', JSON.stringify({ t: Date.now(), list: dexSets })); } catch (e) {}
+  return dexSets;
+}
+const numKey = (x) => String(x || '').toUpperCase().replace(/^0+(?=\d)/, '').replace(/([A-Z]+)0+(?=\d)/, '$1');
+async function dexIdFor(card) {
+  const cacheKey = 'cardscout.dexid.' + card.id;
+  const hit = localStorage.getItem(cacheKey);
+  if (hit) return hit === '-' ? null : hit;
+  const sets = await getDexSets();
+  const byId = Object.fromEntries(sets.map((s) => [s.id, s]));
+  const list = await getJSON(`${DEX}/cards?name=${encodeURIComponent('eq:' + card.name)}&localId=${encodeURIComponent(numKey(card.number))}`);
+  const want = numKey(card.number), setName = fold(card.set.name);
+  const cands = (Array.isArray(list) ? list : []).filter((c) => numKey(c.localId) === want && !/\/tcgp\//.test(c.image || '')).map((c) => ({ c, s: byId[c.id.slice(0, c.id.length - c.localId.length - 1)] }));
+  let pick = cands.find((x) => x.s && fold(x.s.name) === setName)
+    || (cands.filter((x) => x.s && x.s.official === card.set.printedTotal).length === 1 ? cands.find((x) => x.s && x.s.official === card.set.printedTotal) : null);
+  const id = pick ? pick.c.id : null;
+  try { localStorage.setItem(cacheKey, id || '-'); } catch (e) {}
+  return id;
+}
+function pricesFrom(obj, wantKeys) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (!v || typeof v !== 'object') continue;
+    const val = v.marketPrice ?? v.market ?? v.midPrice ?? v.mid;
+    if (typeof val === 'number' && isFinite(val)) out[fold(k)] = val;
+  }
+  return out;
+}
+// -> { prices: { variant: dollars }, at: 'YYYY-MM-DD', src }
+async function getPrices(card) {
+  try {
+    const id = await dexIdFor(card);
+    if (id) {
+      const d = await getJSON(`${DEX}/cards/${encodeURIComponent(id)}`);
+      const tp = d && d.pricing && d.pricing.tcgplayer;
+      const prices = pricesFrom(tp);
+      if (Object.keys(prices).length) return { prices, at: String(tp.updated || '').slice(0, 10) || today(), src: 'TCGplayer market price' };
+    }
+  } catch (e) { /* fall back */ }
+  const tp = card.tcgplayer;
+  const prices = pricesFrom(tp && tp.prices);
+  if (Object.keys(prices).length) return { prices, at: String(tp.updatedAt || '').replace(/\//g, '-').slice(0, 10), src: 'TCGplayer market price' };
+  return { prices: {}, at: today(), src: '' };
+}
+function defaultVariant(prices) {
+  const ks = Object.keys(prices);
+  if (!ks.length) return '';
+  for (const k of ['normal', 'holofoil', 'unlimitedholofoil', 'unlimited', '1steditionholofoil', 'reverseholofoil']) if (k in prices) return k;
+  return ks[0];
+}
+const cardImg = (c, big) => safeUrl(c.images && (big ? c.images.large : c.images.small)) || safeUrl(c.images && c.images.small);
+
+/* ---------- the card reader (runs in this browser) ---------- */
+const DEBUG = (() => { try { return localStorage.getItem('cardscout.debug') ? (window.__scoutBands = []) : null; } catch (e) { return null; } })();
+let reader = null, readerLoading = null;
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function getReader(onStatus) {
+  if (reader) return reader;
+  if (readerLoading) return readerLoading;
+  readerLoading = (async () => {
+    onStatus && onStatus('Getting the card reader ready…');
+    if (!window.Tesseract) await loadScript('/cards/reader/tesseract.min.js');
+    const w = await Tesseract.createWorker('eng', 1, {
+      workerPath: '/cards/reader/worker.min.js', corePath: '/cards/reader/core', langPath: '/cards/reader/lang',
+      workerBlobURL: false, gzip: true,
+      logger: (m) => { if (onStatus && m && m.status && /load|init/.test(m.status) && m.progress < 1) onStatus('Getting the card reader ready…'); },
+    });
+    reader = w; return w;
+  })();
+  try { return await readerLoading; } catch (e) { readerLoading = null; throw e; }
+}
+// cut part of a canvas, scale it to a given height, grey and stretch the contrast (optionally flip light/dark)
+function band(src, fx, fy, fw, fh, outH, negate) {
+  const sx = Math.round(src.width * fx), sy = Math.round(src.height * fy), sw = Math.max(1, Math.round(src.width * fw)), sh = Math.max(1, Math.round(src.height * fh));
+  const k = outH / sh, c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * k)); c.height = outH;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data, hist = new Uint32Array(256), L = new Uint8Array(d.length / 4);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) { const v = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0; L[j] = v; hist[v]++; }
+  const n = L.length; let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > n * 0.02) { lo = v; break; } }
+  acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > n * 0.02) { hi = v; break; } }
+  const span = Math.max(1, hi - lo);
+  let cut = -1;
+  if (negate === 'bin') { // black and white, split where the two groups of shades part best (Otsu)
+    const h2 = new Float64Array(256);
+    for (let j = 0; j < n; j++) h2[Math.max(0, Math.min(255, ((L[j] - lo) * 255) / span)) | 0]++;
+    let sum = 0; for (let v = 0; v < 256; v++) sum += v * h2[v];
+    let sB = 0, wB = 0, best = -1;
+    for (let v = 0; v < 256; v++) { wB += h2[v]; if (!wB || wB === n) continue; sB += v * h2[v]; const mB = sB / wB, mF = (sum - sB) / (n - wB), b = wB * (n - wB) * (mB - mF) ** 2; if (b > best) { best = b; cut = v; } }
+  }
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) { let v = Math.max(0, Math.min(255, ((L[j] - lo) * 255) / span)); if (cut >= 0) v = v > cut ? 255 : 0; else if (negate) v = 255 - v; d[i] = d[i + 1] = d[i + 2] = v; }
+  g.putImageData(im, 0, 0);
+  if (DEBUG) DEBUG.push(c.toDataURL('image/png'));
+  return c;
+}
+function wordsOf(data) {
+  const out = [];
+  for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) out.push({ text: w.text, h: w.bbox.y1 - w.bbox.y0 });
+  return out;
+}
+async function ocr(w, canvas, psm) {
+  await w.setParameters({ tessedit_pageseg_mode: psm });
+  const r = await w.recognize(canvas, {}, { text: true, blocks: true });
+  return r.data;
+}
+// card: a canvas holding just the card, upright. Returns { name, num, total }
+function bestVote(votes) {
+  if (!votes.length) return null;
+  const by = {};
+  for (const v of votes) (by[v.num] = by[v.num] || []).push(v);
+  const [n, list] = Object.entries(by).sort((a, b) => b[1].length - a[1].length)[0];
+  const tot = {};
+  for (const v of list) tot[v.total] = (tot[v.total] || 0) + 1;
+  const total = +Object.entries(tot).sort((a, b) => b[1] - a[1])[0][0];
+  return { count: list.length, pick: { num: n, total } };
+}
+async function readCard(card, wholePhoto) {
+  const w = await getReader();
+  const NAMES = window.SCOUT_NAMES || [];
+  let name = null, num = null;
+  if (wholePhoto === true) {
+    // most photos have the card in the middle: read it as if it were inside the box first
+    const k = Math.min(card.width / 0.716, card.height) * 0.92;
+    const mid = document.createElement('canvas'); mid.height = Math.round(Math.min(1100, Math.max(600, k))); mid.width = Math.round(mid.height * 0.716);
+    mid.getContext('2d').drawImage(card, (card.width - k * 0.716) / 2, (card.height - k) / 2, k * 0.716, k, 0, 0, mid.width, mid.height);
+    const r = await readCard(mid, false);
+    if (r.name && r.num) return r;
+    if (r.name || r.num) { const all = await readCard(card, 'only'); return { name: r.name || all.name, num: r.num || all.num, total: r.num ? r.total : all.total }; }
+    return readCard(card, 'only');
+  }
+  if (!wholePhoto) {
+    for (const neg of [false, 'bin', true]) {
+      const d = await ocr(w, band(card, 0.10, 0.015, 0.70, 0.11, 72, neg), '7');
+      const f = ScoutRead.findName(wordsOf(d), NAMES);
+      if (f && (!name || f.score > name.score)) name = f;
+      if (name && name.sim > 0.85) break;
+    }
+    if (!name) { // the card sat a little lower or higher than the box: look at the whole top strip
+      for (const [y, h, neg] of [[0, 0.24, 'bin'], [0.03, 0.14, 'bin']]) {
+        const d = await ocr(w, band(card, 0.06, y, 0.8, h, Math.round(80 * h / 0.11), neg), '11');
+        name = ScoutRead.findName(wordsOf(d), NAMES);
+        if (name) break;
+      }
+    }
+    // several looks at the bottom strip; the number most of them agree on wins
+    const tries = [[0, 0.86, 0.55, 0.13, 180, '11'], [0.1, 0.9, 0.4, 0.07, 150, '6'], [0, 0.86, 0.55, 0.13, 120, '6'], [0.45, 0.86, 0.55, 0.13, 180, '6'], [0, 0.84, 1, 0.16, 260, '11']];
+    const votes = [];
+    for (const [x, y, ww, hh, h, psm] of tries) {
+      const d = await ocr(w, band(card, x, y, ww, hh, h, false), psm);
+      const n = ScoutRead.parseNumber(d.text) || ScoutRead.parseNumber(d.text, true);
+      if (n) votes.push(n);
+      const best = bestVote(votes);
+      if (best && best.count >= 2) break;
+    }
+    const best = bestVote(votes);
+    if (best) num = best.pick;
+  }
+  if (!name || !num) {
+    // look at the whole picture: slower, but finds the card wherever it is
+    const scale = Math.min(1, 1600 / Math.max(card.width, card.height));
+    const whole = band(card, 0, 0, 1, 1, Math.round(card.height * scale), false);
+    const d = await ocr(w, whole, '11');
+    if (!name) { const f = ScoutRead.findName(wordsOf(d), NAMES); if (f) name = f; }
+    if (!num) num = ScoutRead.parseNumber(d.text);
+  }
+  return { name: name ? name.name : '', num: num ? num.num : '', total: num ? num.total : 0 };
+}
+// a tiny colour fingerprint of a card, to sort look-alikes by how close they are to the photo
+function fingerprint(img) {
+  const c = document.createElement('canvas'); c.width = 9; c.height = 12;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  // the art box sits in the upper middle of most cards
+  g.drawImage(img, iw * 0.08, ih * 0.1, iw * 0.84, ih * 0.45, 0, 0, 9, 12);
+  const d = g.getImageData(0, 0, 9, 12).data, v = [];
+  for (let i = 0; i < d.length; i += 4) v.push(d[i], d[i + 1], d[i + 2]);
+  const m = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) || 1;
+  return v.map((x) => (x - m) / sd);
+}
+const corr = (a, b) => a.reduce((t, x, i) => t + x * b[i], 0) / a.length;
+function loadCors(url) {
+  return new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; setTimeout(() => ok(null), 8000); });
+}
+async function rankByLook(photo, cards) {
+  if (!photo || cards.length < 2 || cards.length > 48) return cards;
+  try {
+    const fp = fingerprint(photo);
+    const scores = await Promise.all(cards.map(async (c) => {
+      const im = await loadCors(cardImg(c));
+      if (!im) return -2;
+      try { return corr(fp, fingerprint(im)); } catch (e) { return -2; }
+    }));
+    if (scores.every((s) => s === -2)) return cards;
+    return cards.map((c, i) => [c, scores[i]]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+  } catch (e) { return cards; }
+}
+
+/* ---------- views ---------- */
+const V = { screen: 'players', results: null, sheet: null, modal: null, sort: 'value', q: { name: '', num: '' }, busy: '' };
+const busyView = () => V.screen === 'scan' || V.sheet || V.modal || V.busy;
+const app = $('#app'), layer = $('#layer');
+let stream = null;
+function stopCamera() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+function go(screen) { if (screen !== 'scan') stopCamera(); V.screen = screen; V.sheet = null; render(); window.scrollTo(0, 0); }
+
+function render() {
+  $('#home').hidden = !SYNC;
+  const p = me();
+  const chip = $('#whoChip');
+  if (p && V.screen !== 'players') { chip.hidden = false; chip.innerHTML = `${BADGES[p.badge][0]} <span>${esc(p.name)}</span>`; }
+  else chip.hidden = true;
+  if (V.screen === 'players' || !p) renderPlayers();
+  else if (V.screen === 'binder') renderBinder(p);
+  else if (V.screen === 'scan') renderScan(p);
+  else if (V.screen === 'type') renderType(p);
+  renderLayer();
+}
+
+function renderPlayers() {
+  const ps = S.players.slice().sort((a, b) => a.created - b.created);
+  app.innerHTML = `<div class="hero"><h1>Who's collecting?</h1><p class="muted">Pick your binder. Scan a card to see what it's worth and keep it.</p></div>
+  <div class="collectors">
+    ${ps.map((p) => `<button class="who" data-act="pick" data-id="${esc(p.id)}" style="--c:${BADGES[p.badge][1]}"><span class="badge" aria-hidden="true">${BADGES[p.badge][0]}</span><b>${esc(p.name)}</b><span>${count(p)} card${count(p) === 1 ? '' : 's'} · about ${money(worth(p))}</span></button>`).join('')}
+    ${S.players.length < 8 ? `<button class="who add" data-act="newPlayer"><span class="badge" aria-hidden="true">＋</span><b>New binder</b><span>For a new collector</span></button>` : ''}
+  </div>`;
+}
+
+function sortedCards(p) {
+  const cs = p.cards.slice();
+  if (V.sort === 'value') cs.sort((a, b) => (b.p || 0) - (a.p || 0) || b.d - a.d);
+  else if (V.sort === 'new') cs.sort((a, b) => b.d - a.d);
+  else cs.sort((a, b) => a.n.localeCompare(b.n) || a.u.localeCompare(b.u, undefined, { numeric: true }));
+  return cs;
+}
+function renderBinder(p) {
+  const cs = sortedCards(p);
+  const oldest = p.cards.reduce((m, c) => (c.a && (!m || c.a < m) ? c.a : m), '');
+  const top = cs.length && V.sort === 'value' && cs[0].p ? cs[0].k : '';
+  app.innerHTML = `<div class="bhead" style="--c:${BADGES[p.badge][1]}">
+      <span class="badge" aria-hidden="true">${BADGES[p.badge][0]}</span>
+      <div class="worth"><span class="lbl">${esc(p.name)}'s ${count(p)} card${count(p) === 1 ? ' is' : 's are'} worth about</span><span class="big">${money(worth(p))}</span>
+      ${p.cards.length ? `<span class="muted small">${oldest && daysAgo(oldest) > 7 ? `Some prices are from ${niceDate(oldest)}.` : 'Estimated from TCGplayer market prices.'}</span>` : ''}</div>
+    </div>
+    <div class="actions"><button class="btn" data-act="scan">📷 Scan a card</button><button class="btn gold" data-act="type">⌨️ Type a name</button></div>
+    ${p.cards.length ? `<div class="tools"><span class="sp">Sort</span><div class="seg" role="group" aria-label="Sort cards">
+        ${[['value', 'Most valuable'], ['new', 'Newest'], ['az', 'A to Z']].map(([k, l]) => `<button data-act="sort" data-k="${k}" class="${V.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <button class="chip" data-act="reprice">↻ Update prices</button></div>
+      <div id="reprice" hidden><div class="status"><span class="spin"></span><span id="repriceMsg">Checking prices…</span></div><div class="progress"><i id="repriceBar"></i></div></div>
+      <div class="grid">${cs.map((c) => `<button class="tile${c.k === top ? ' best' : ''}" data-act="openOwned" data-k="${esc(c.k)}">
+        ${c.k === top ? '<span class="tag">Top card</span>' : ''}${c.q > 1 ? `<span class="qty">×${c.q}</span>` : ''}
+        <span class="im">${safeUrl(c.m) ? `<img src="${esc(c.m)}" alt="" loading="lazy">` : `<span class="ph">${esc(c.n)}</span>`}</span>
+        <span class="nm">${esc(c.n)}</span><span class="st">${esc(c.s)} · ${esc(c.u)}${c.t ? '/' + esc(c.t) : ''}</span><span class="pr">${c.p == null ? '<span class="muted small">No price yet</span>' : money(c.p * c.q)}</span></button>`).join('')}</div>`
+    : `<div class="empty"><b>Your binder is empty</b>Scan your first card, or type its name.</div>`}
+    <div class="row" style="justify-content:center;margin-top:28px"><button class="chip" data-act="players">Switch binder</button><button class="chip" data-act="settings">Grown-ups</button></div>`;
+}
+
+function renderScan(p) {
+  app.innerHTML = `<div class="scan">
+    <div class="row" style="justify-content:space-between"><h2>Scan a card</h2><button class="chip" data-act="binder">← Back to binder</button></div>
+    <div class="cam" id="cam"><video id="vid" playsinline muted autoplay></video>
+      <div class="guide" aria-hidden="true"><i class="a">Name here</i><i class="b">Number here</i></div>
+      <div class="off" id="camOff"><div><div class="spin" style="margin:0 auto 12px"></div>Turning on the camera…</div></div>
+    </div>
+    <div class="say" id="say">Hold your card inside the box, big and bright.</div>
+    <div class="snaprow"><button class="btn snap" id="snapBtn" data-act="snap" disabled>📸 Snap!</button></div>
+    <div class="snaprow"><button class="chip" data-act="flip" id="flipBtn" hidden>🔄 Other camera</button><label class="chip" style="cursor:pointer">🖼️ Use a photo<input type="file" accept="image/*" capture="environment" id="photo" hidden></label><button class="chip" data-act="type">⌨️ Type the name instead</button></div>
+    <div class="hint"><div><b>💡</b>Bright room, no shine on the card</div><div><b>🖐️</b>Hold still for a second</div><div><b>🔍</b>Name and number must be sharp</div></div>
+  </div>`;
+  startCamera();
+}
+let facing = 'environment';
+async function startCamera() {
+  const off = $('#camOff'), vid = $('#vid'), btn = $('#snapBtn');
+  stopCamera();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { off.innerHTML = '<div>This browser can\'t use the camera here. Use a photo or type the name.</div>'; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (V.screen !== 'scan') { stopCamera(); return; }
+    vid.srcObject = stream;
+    await vid.play().catch(() => {});
+    const st = stream.getVideoTracks()[0].getSettings ? stream.getVideoTracks()[0].getSettings() : {};
+    vid.classList.toggle('mirror', st.facingMode !== 'environment');
+    off.hidden = true; btn.disabled = false;
+    try { const devs = await navigator.mediaDevices.enumerateDevices(); $('#flipBtn').hidden = devs.filter((d) => d.kind === 'videoinput').length < 2; } catch (e) {}
+    getReader().catch(() => {}); // warm up the reader while they line up the card
+  } catch (e) {
+    off.hidden = false;
+    off.innerHTML = e && e.name === 'NotAllowedError'
+      ? '<div><b>The camera is turned off for this page.</b><br>Ask a grown-up to allow the camera, then come back. You can also use a photo or type the name.</div>'
+      : '<div>Couldn\'t start the camera. Use a photo or type the name.</div>';
+  }
+}
+// grab what's inside the box, as an upright card picture
+function grabCard() {
+  const vid = $('#vid'), cam = $('#cam'), guide = $('.guide');
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!vw || !vh) return null;
+  const cr = cam.getBoundingClientRect(), gr = guide.getBoundingClientRect();
+  const k = Math.max(cr.width / vw, cr.height / vh);
+  const ox = (cr.width - vw * k) / 2, oy = (cr.height - vh * k) / 2;
+  let gx = gr.left - cr.left, gy = gr.top - cr.top;
+  const mirror = vid.classList.contains('mirror');
+  if (mirror) gx = cr.width - gx - gr.width;
+  const sx = Math.max(0, (gx - ox) / k), sy = Math.max(0, (gy - oy) / k);
+  const sw = Math.min(vw - sx, gr.width / k), sh = Math.min(vh - sy, gr.height / k);
+  const c = document.createElement('canvas');
+  const outH = Math.min(1100, Math.max(600, Math.round(sh)));
+  c.height = outH; c.width = Math.round(outH * sw / sh);
+  const g = c.getContext('2d');
+  // only the preview is mirrored; the camera's own picture already reads the right way round
+  g.drawImage(vid, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+async function snap() {
+  if (V.busy) return;
+  const card = grabCard();
+  if (!card) return;
+  await identify(card, false);
+}
+async function identify(card, wholePhoto) {
+  if (DEBUG) { DEBUG.length = 0; DEBUG.push(card.toDataURL('image/png')); }
+  const say = $('#say'), cam = $('#cam'), btn = $('#snapBtn');
+  const setSay = (t) => { if (say) say.textContent = t; };
+  V.busy = 'reading'; if (cam) cam.classList.add('busy'); if (btn) btn.disabled = true;
+  try {
+    await getReader(setSay);
+    setSay('Reading your card…');
+    let r = await readCard(card, wholePhoto);
+    if (!r.name && !r.num && !wholePhoto) { // a few webcams flip their own picture: try it the other way round
+      const f = document.createElement('canvas'); f.width = card.width; f.height = card.height;
+      const fg = f.getContext('2d'); fg.translate(f.width, 0); fg.scale(-1, 1); fg.drawImage(card, 0, 0);
+      const r2 = await readCard(f, false);
+      if (r2.name || r2.num) { r = r2; card = f; }
+    }
+    if (DEBUG) console.log('read', JSON.stringify(r));
+    if (!r.name && !r.num) {
+      setSay('I couldn\'t read it. Hold it closer, keep it still, and try again.');
+      return;
+    }
+    setSay(`Looking up ${r.name || 'your card'}${r.num ? ' #' + r.num : ''}…`);
+    const found = await findCards(r);
+    if (!found.cards.length) { setSay(`I read "${r.name || ''} ${r.num ? r.num + '/' + r.total : ''}" but found no card. Try again or type the name.`); return; }
+    let cards = found.cards;
+    if (!found.sure) cards = await rankByLook(card, cards);
+    stopCamera();
+    V.results = { cards, read: r, sure: found.sure && (cards.length === 1 || found.near), more: found.more, step: found.step };
+    V.screen = 'type';
+    V.q = { name: r.name || '', num: r.num || '' };
+    render();
+    if (V.results.sure) openCard(cards[0], 'add');
+  } catch (e) {
+    setSay(navigator.onLine === false ? 'No internet right now. Try again in a minute.' : 'Something went wrong. Try again, or type the name.');
+  } finally {
+    V.busy = ''; if (cam) cam.classList.remove('busy'); const b = $('#snapBtn'); if (b && stream) b.disabled = false;
+  }
+}
+async function fromPhoto(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; }).catch(() => null);
+  URL.revokeObjectURL(url);
+  if (!img) { toast('That picture didn\'t open. Try another.'); return; }
+  const c = document.createElement('canvas');
+  const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  await identify(c, true);
+}
+
+function renderType(p) {
+  const R = V.results;
+  app.innerHTML = `<div class="row" style="justify-content:space-between"><h2>${R && R.read ? 'Is it one of these?' : 'Find a card'}</h2><button class="chip" data-act="binder">← Back to binder</button></div>
+    ${R && R.read ? `<p class="muted" style="margin:6px 0 0">I read ${R.read.name ? `<b style="color:var(--ink)">${esc(R.read.name)}</b>` : 'card'}${R.read.num ? ` number <b style="color:var(--ink)">${esc(R.read.num)}</b>` : ''}. Tap the card that looks like yours.</p>` : ''}
+    <form class="search" id="searchForm" autocomplete="off">
+      <label class="f">Pokémon name<input id="qName" list="nameList" value="${esc(V.q.name)}" placeholder="Pikachu" enterkeyhint="search" autocapitalize="words"></label>
+      <label class="f">Number (optional)<input id="qNum" value="${esc(V.q.num)}" placeholder="25/165" inputmode="text"></label>
+      <button class="btn go" type="submit">🔍 Find</button>
+    </form>
+    <datalist id="nameList"></datalist>
+    <div id="res">${resultsHTML()}</div>
+    <div class="row" style="justify-content:center;margin-top:20px"><button class="chip" data-act="scan">📷 Scan instead</button></div>`;
+  const dl = $('#nameList'); const names = window.SCOUT_NAMES || [];
+  $('#qName').addEventListener('input', (e) => {
+    const v = fold(e.target.value); if (v.length < 2) { dl.innerHTML = ''; return; }
+    dl.innerHTML = names.filter((n) => fold(n).startsWith(v)).slice(0, 12).map((n) => `<option value="${esc(n)}">`).join('');
+  });
+}
+function resultsHTML() {
+  const R = V.results;
+  if (V.busy === 'search') return '<div class="status"><span class="spin"></span>Looking…</div>';
+  if (!R) return '<p class="muted">Type the Pokémon\'s name. The number is in a bottom corner of the card, like 25/165.</p>';
+  if (R.error) return `<div class="empty"><b>Couldn't look that up</b>${esc(R.error)}</div>`;
+  if (!R.cards.length) return '<div class="empty"><b>No cards found</b>Check the spelling, or leave the number empty.</div>';
+  return `<div class="grid">${R.cards.map((c, i) => `<button class="tile" data-act="openFound" data-i="${i}">
+      <span class="im">${cardImg(c) ? `<img src="${esc(cardImg(c))}" alt="" loading="lazy">` : `<span class="ph">${esc(c.name)}</span>`}</span>
+      <span class="nm">${esc(c.name)}</span><span class="st">${esc(c.set && c.set.name)} · ${esc(c.number)}${c.set && c.set.printedTotal ? '/' + c.set.printedTotal : ''}</span></button>`).join('')}</div>
+    ${R.more ? '<div class="row" style="justify-content:center;margin-top:16px"><button class="btn ghost sm" data-act="more">Show more</button></div>' : ''}`;
+}
+function parseQ() {
+  const name = $('#qName').value.trim().slice(0, 40), raw = $('#qNum').value.trim();
+  let num = '', total = 0;
+  const m = raw.match(/^([A-Za-z]{0,4}\s?\d{1,3})\s*(?:\/\s*[A-Za-z]{0,4}\s?(\d{1,3}))?$/);
+  if (m) { num = m[1].replace(/\s/g, '').toUpperCase(); total = m[2] ? +m[2] : 0; }
+  return { name, num, total, raw };
+}
+async function doSearch(page) {
+  const q = parseQ();
+  V.q = { name: q.name, num: q.raw };
+  if (!q.name && !q.num) { toast('Type a name first'); return; }
+  const prev = page > 1 ? V.results : null;
+  V.busy = 'search'; if (!prev) { V.results = { cards: [] }; $('#res').innerHTML = resultsHTML(); }
+  try {
+    const f = await findCards({ name: q.name, num: q.num, total: q.total, page: page || 1 });
+    V.results = { cards: prev ? prev.cards.concat(f.cards) : f.cards, more: f.more, page: page || 1 };
+  } catch (e) { V.results = { cards: [], error: navigator.onLine === false ? 'No internet right now.' : 'The card list didn\'t answer. Try again in a minute.' }; }
+  V.busy = '';
+  const res = $('#res'); if (res) res.innerHTML = resultsHTML();
+}
+
+/* card sheet: a found card (to add) or one already in the binder */
+async function openCard(card, mode, owned) {
+  V.sheet = { card, mode, owned, price: null, variant: owned ? owned.v : '', qty: 1, loading: true };
+  renderLayer();
+  const pr = await getPrices(card).catch(() => ({ prices: {}, at: today(), src: '' }));
+  if (!V.sheet || V.sheet.card !== card) return;
+  V.sheet.price = pr; V.sheet.loading = false;
+  if (!V.sheet.variant || !(V.sheet.variant in pr.prices)) V.sheet.variant = (owned && owned.v in pr.prices) ? owned.v : defaultVariant(pr.prices);
+  if (owned) { // keep the binder's price fresh whenever a card is opened
+    const p = me(); const c = p && p.cards.find((x) => x.k === owned.k);
+    if (c && V.sheet.variant) { c.v = V.sheet.variant; c.p = pr.prices[c.v] ?? null; c.a = pr.at; save(); }
+  }
+  renderLayer();
+}
+function cardFromOwned(c) {
+  return { id: c.id, name: c.n, number: c.u, rarity: c.r || '', set: { name: c.s, printedTotal: c.t || 0 }, images: { small: c.m, large: c.L || c.m } };
+}
+function renderLayer() {
+  const sh = V.sheet;
+  let html = '';
+  if (sh) {
+    const c = sh.card, pr = sh.price;
+    const ks = pr ? Object.keys(pr.prices) : [];
+    const each = pr && sh.variant ? pr.prices[sh.variant] : null;
+    const q = sh.owned ? sh.owned.q : sh.qty;
+    html += `<div class="sheet" data-act="closeSheet"><div class="box" role="dialog" aria-modal="true" aria-label="${esc(c.name)}">
+      <button class="x" data-act="closeSheet" aria-label="Close">✕</button>
+      <div class="big-im">${cardImg(c, true) ? `<img src="${esc(cardImg(c, true))}" alt="${esc(c.name)} card">` : `<span class="ph">${esc(c.name)}</span>`}</div>
+      <div class="info">
+        <div><h2>${esc(c.name)}</h2><div class="meta">${esc(c.set && c.set.name)} · card ${esc(c.number)}${c.set && c.set.printedTotal ? ' of ' + c.set.printedTotal : ''}${c.rarity ? ' · ' + esc(c.rarity) : ''}</div></div>
+        <div class="val">${sh.loading ? '<div class="status" style="justify-content:flex-start;padding:4px 0"><span class="spin"></span>Checking the price…</div>'
+          : each != null ? `<div class="muted small">Worth about${q > 1 ? ' (each)' : ''}</div><div class="big">${money(each)}</div>${q > 1 ? `<div style="font-weight:700;margin-top:4px">All ${q}: ${money(each * q)}</div>` : ''}<div class="src">${esc(pr.src)}, ${esc(niceDate(pr.at))}. A guess, not a promise.</div>`
+          : '<div style="font-weight:700">No price for this card yet.</div><div class="src">New or very rare cards sometimes don\'t have one. You can still keep it.</div>'}</div>
+        ${ks.length > 1 ? `<div><div style="font-weight:700;margin-bottom:8px">Which kind is yours?</div><div class="kinds">${ks.map((k) => `<button class="kind${k === sh.variant ? ' on' : ''}" data-act="variant" data-k="${esc(k)}"><span>${esc(vName(k))}</span><em>${money(pr.prices[k])}</em></button>`).join('')}</div></div>` : ''}
+        ${sh.mode === 'add' ? `<div class="row"><div class="step" aria-label="How many"><button data-act="qty" data-d="-1" aria-label="One less">−</button><span>${sh.qty}</span><button data-act="qty" data-d="1" aria-label="One more">+</button></div>
+            <button class="btn gold" data-act="add" ${sh.loading ? 'disabled' : ''} style="flex:1">⭐ Keep it</button></div>
+            <button class="chip" data-act="closeSheet" style="justify-self:start">Not my card</button>`
+          : `<div class="row"><div class="step" aria-label="How many"><button data-act="ownQty" data-d="-1" aria-label="One less">−</button><span>${sh.owned.q}</span><button data-act="ownQty" data-d="1" aria-label="One more">+</button></div>
+            <button class="btn danger sm" data-act="remove">Take out of binder</button></div>`}
+      </div></div></div>`;
+  }
+  const m = V.modal;
+  if (m) {
+    html += `<div class="modal"><div class="box" role="dialog" aria-modal="true">${m.html}</div></div>`;
+  }
+  layer.innerHTML = html;
+  if (m && m.focus) { const f = $(m.focus, layer); if (f) f.focus(); }
+}
+async function reprice(p) {
+  const box = $('#reprice'); if (!box) return;
+  box.hidden = false; V.busy = 'reprice';
+  const uniq = [...new Map(p.cards.map((c) => [c.id, c])).values()];
+  let done = 0, fails = 0;
+  const work = uniq.slice();
+  const step = async () => {
+    while (work.length) {
+      const c = work.shift();
+      try {
+        const pr = await getPrices(cardFromOwned(c));
+        for (const x of p.cards) if (x.id === c.id) {
+          const v = x.v && x.v in pr.prices ? x.v : defaultVariant(pr.prices);
+          if (v) { x.v = v; x.p = pr.prices[v]; x.a = pr.at; }
+        }
+      } catch (e) { fails++; }
+      done++;
+      const bar = $('#repriceBar'), msg = $('#repriceMsg');
+      if (bar) bar.style.width = (100 * done / uniq.length) + '%';
+      if (msg) msg.textContent = `Checking prices… ${done} of ${uniq.length}`;
+    }
+  };
+  await Promise.all([step(), step(), step()]);
+  V.busy = ''; save(); render();
+  toast(fails ? `Updated. ${fails} card${fails === 1 ? '' : 's'} couldn't be checked.` : 'Prices updated!');
+}
+
+/* ---------- taps ---------- */
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  const a = t.dataset.act, p = me();
+  if (a === 'closeSheet') { if (t.classList.contains('sheet') && e.target !== t) return; V.sheet = null; renderLayer(); return; }
+  if (a === 'pick') { S.cur = t.dataset.id; save(); go('binder'); }
+  else if (a === 'players') go('players');
+  else if (a === 'binder') { V.results = null; go('binder'); }
+  else if (a === 'scan') { V.results = null; go('scan'); }
+  else if (a === 'type') { if (V.screen !== 'type') V.results = null; V.q = { name: '', num: '' }; go('type'); }
+  else if (a === 'snap') snap();
+  else if (a === 'flip') { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); }
+  else if (a === 'sort') { V.sort = t.dataset.k; render(); }
+  else if (a === 'more') { t.disabled = true; doSearch((V.results.page || 1) + 1); }
+  else if (a === 'openFound') openCard(V.results.cards[+t.dataset.i], 'add');
+  else if (a === 'openOwned') { const c = p && p.cards.find((x) => x.k === t.dataset.k); if (c) openCard(cardFromOwned(c), 'own', c); }
+  else if (a === 'variant') { V.sheet.variant = t.dataset.k; if (V.sheet.owned) { const c = p.cards.find((x) => x.k === V.sheet.owned.k); if (c) { c.v = t.dataset.k; c.p = V.sheet.price.prices[c.v]; c.a = V.sheet.price.at; save(); render(); } } renderLayer(); }
+  else if (a === 'qty') { V.sheet.qty = Math.max(1, Math.min(99, V.sheet.qty + +t.dataset.d)); renderLayer(); }
+  else if (a === 'ownQty') { const c = p.cards.find((x) => x.k === V.sheet.owned.k); if (c) { c.q = Math.max(1, Math.min(99, c.q + +t.dataset.d)); save(); render(); } }
+  else if (a === 'add') {
+    const sh = V.sheet, c = sh.card, pr = sh.price || { prices: {} };
+    const v = sh.variant || '';
+    const same = p.cards.find((x) => x.id === c.id && (x.v || '') === v);
+    if (same) { same.q = Math.min(99, same.q + sh.qty); same.p = pr.prices[v] ?? same.p; same.a = pr.at || same.a; }
+    else p.cards.push(fixCard({ id: c.id, n: c.name, s: c.set && c.set.name, u: c.number, t: c.set && c.set.printedTotal, r: c.rarity || '', m: cardImg(c), L: cardImg(c, true), v, p: v ? pr.prices[v] : null, a: pr.at, q: sh.qty, d: Date.now() }));
+    save();
+    V.sheet = null; V.results = null;
+    toast(`${c.name} is in your binder! ⭐`);
+    go('binder');
+  }
+  else if (a === 'remove') {
+    const k = V.sheet.owned.k, n = V.sheet.card.name;
+    V.modal = { html: `<h2>Take ${esc(n)} out?</h2><p class="muted" style="margin:0">It leaves ${esc(p.name)}'s binder. You can scan it again any time.</p><div class="row"><button class="btn danger" data-act="removeYes" data-k="${esc(k)}" style="flex:1">Take it out</button><button class="btn ghost sm" data-act="closeModal">Keep it</button></div>` };
+    renderLayer();
+  }
+  else if (a === 'removeYes') { p.cards = p.cards.filter((x) => x.k !== t.dataset.k); save(); V.modal = null; V.sheet = null; render(); }
+  else if (a === 'reprice') { if (!V.busy) reprice(p); }
+  else if (a === 'newPlayer') { V.modal = { name: '', pick: S.players.length % BADGES.length }; drawNew(); }
+  else if (a === 'badge') { V.modal.name = $('#pname').value; V.modal.pick = +t.dataset.i; drawNew(); }
+  else if (a === 'createPlayer') {
+    const name = $('#pname').value.trim().slice(0, 16);
+    if (!name) { $('#pname').focus(); toast('Type a name first'); return; }
+    const np = fixPlayer({ id: uid(), name, badge: V.modal.pick, cards: [], created: Date.now() });
+    S.players.push(np); S.cur = np.id; FP[np.id] = undefined; V.modal = null; save(); go('binder');
+  }
+  else if (a === 'closeModal') { V.modal = null; renderLayer(); }
+  else if (a === 'settings') {
+    V.modal = { html: `<h2>Grown-ups</h2>
+      <p class="muted" style="margin:0">${SYNC ? (syncState.ok === false ? 'Saved on this computer. The family site didn\'t answer just now; it will try again.' : 'Binders are saved on the family site, so every computer sees the same cards.') : 'Binders are saved in this browser only.'} Anyone who opens this page can see them.</p>
+      <p class="muted" style="margin:0">Values are TCGplayer market prices for cards in good shape. Bent or worn cards are worth less.</p>
+      <button class="btn danger sm" data-act="delAsk">Delete ${esc(p.name)}'s binder</button>
+      <button class="btn ghost sm" data-act="closeModal">Close</button>` };
+    renderLayer();
+  }
+  else if (a === 'delAsk') {
+    V.modal = { html: `<h2>Delete ${esc(p.name)}'s binder?</h2><p class="muted" style="margin:0">This removes all ${count(p)} cards${SYNC ? ' on every computer' : ''}. It can't be undone.</p><div class="row"><button class="btn danger" data-act="delYes" style="flex:1">Delete</button><button class="btn ghost sm" data-act="closeModal">Cancel</button></div>` };
+    renderLayer();
+  }
+  else if (a === 'delYes') { S.players = S.players.filter((x) => x.id !== p.id); S.deleted[p.id] = Date.now(); S.cur = ''; V.modal = null; save(); go('players'); }
+});
+function drawNew() {
+  const m = V.modal;
+  m.focus = '#pname';
+  m.html = `<h2>New binder</h2>
+    <label class="f">Collector's first name<input id="pname" maxlength="16" autocomplete="off" value="${esc(m.name || '')}"></label>
+    <div><div style="font-weight:700;margin-bottom:8px">Pick a badge</div><div class="badges">${BADGES.map(([em, c], i) => `<button data-act="badge" data-i="${i}" class="${i === m.pick ? 'on' : ''}" style="--c:${c}" aria-label="Badge ${i + 1}">${em}</button>`).join('')}</div></div>
+    <div class="row"><button class="btn" data-act="createPlayer" style="flex:1">Make my binder</button><button class="btn ghost sm" data-act="closeModal">Cancel</button></div>`;
+  renderLayer();
+}
+document.addEventListener('submit', (e) => { if (e.target.id === 'searchForm') { e.preventDefault(); V.results = null; doSearch(1); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'photo') { fromPhoto(e.target.files && e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { if (V.modal) { V.modal = null; renderLayer(); } else if (V.sheet) { V.sheet = null; renderLayer(); } }
+  if (e.key === 'Enter' && V.modal && document.activeElement && document.activeElement.id === 'pname') { e.preventDefault(); $('[data-act="createPlayer"]', layer).click(); }
+});
+$('#whoChip').addEventListener('click', () => go('binder'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else if (V.screen === 'scan' && !stream) startCamera(); if (!document.hidden && SYNC) syncNow(); });
+
+S.cur = me() ? S.cur : '';
+V.screen = me() ? 'binder' : 'players';
+render();
+if (SYNC) { syncNow(); setInterval(() => { if (!document.hidden) syncNow(); }, 60000); }
+</script>
+</body>
+</html>

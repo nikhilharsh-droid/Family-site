@@ -8,3 +8,14 @@
 
 /assets/fonts/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Card Scout: the camera (for reading cards, on this page only), the in-browser card reader (needs WebAssembly)
+# and the two public card databases it looks cards up in. Photos never leave the browser.
+/cards/*
+  ! Content-Security-Policy
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://images.pokemontcg.io https://images.scrydex.com https://assets.tcgdex.net; font-src 'self'; connect-src 'self' https://api.pokemontcg.io https://api.tcgdex.net https://images.pokemontcg.io https://images.scrydex.com https://assets.tcgdex.net; media-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+/cards/reader/*
+  Cache-Control: public, max-age=2592000
