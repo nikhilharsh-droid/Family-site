@@ -315,7 +315,9 @@ async function findCards({ name, num, total, page = 1 }) {
   if (nm) tries.push([nm]);
   for (let i = 0; i < tries.length; i++) {
     const q = tries[i].join(' ');
-    const d = await getJSON(`${PTCG}?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=48&page=${page}&select=${SELECT}`);
+    let d;
+    try { d = await getJSON(`${PTCG}?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=48&page=${page}&select=${SELECT}`); }
+    catch (e) { return dexFind({ name, num, total, page }); } // the main card list is down: ask TCGdex instead
     const list = (d && d.data) || [];
     if (!list.length) continue;
     if (i === 1 && tries[i].length === 2 && tries[i][1] === t && list.length > 6) continue;
@@ -331,6 +333,27 @@ async function findCards({ name, num, total, page = 1 }) {
   }
   return { cards: [], sure: false, more: false };
 }
+// backup search on TCGdex, shaped like the main card list's cards
+async function dexFind({ name, num, total, page = 1 }) {
+  const sets = await getDexSets();
+  const byId = Object.fromEntries(sets.map((s, i) => [s.id, Object.assign({ i }, s)]));
+  const q = name ? `name=${encodeURIComponent(name)}` : '';
+  const want = num ? numKey(num) : '';
+  if (!q && !want) return { cards: [], sure: false, more: false };
+  const list = await getJSON(`${DEX}/cards?${[q, want ? 'localId=' + encodeURIComponent(want) : ''].filter(Boolean).join('&')}`);
+  let cards = (Array.isArray(list) ? list : [])
+    .filter((c) => c && c.id && !/\/tcgp\//.test(c.image || '') && (!want || numKey(c.localId) === want))
+    .map((c) => {
+      const sid = c.id.slice(0, c.id.length - String(c.localId).length - 1), st = byId[sid];
+      if (!st) return null; // Pokémon TCG Pocket and other app-only sets aren't in the list
+      return { id: 'dex:' + c.id, name: c.name, number: c.localId, rarity: '', set: { id: sid, name: st.name, printedTotal: st.official || 0 }, images: c.image ? { small: c.image + '/low.webp', large: c.image + '/high.webp' } : null, _i: st.i };
+    }).filter(Boolean);
+  const exact = (c) => total && c.set.printedTotal === total, near = (c) => total && ScoutRead.lev(String(total), String(c.set.printedTotal)) <= 1;
+  cards.sort((a, b) => (exact(b) - exact(a)) || (near(b) - near(a)) || (b._i - a._i));
+  const sure = !!(want && total && cards.filter(exact).length === 1) || !!(want && total && !cards.some(exact) && cards.filter(near).length === 1);
+  const start = (page - 1) * 48;
+  return { cards: cards.slice(start, start + 48), sure, near: sure, more: cards.length > start + 48, step: ['dex'] };
+}
 const VARIANT_NAMES = { normal: 'Regular', holofoil: 'Holo (shiny picture)', reverseholofoil: 'Reverse holo (shiny frame)', '1steditionholofoil': '1st Edition holo', '1steditionnormal': '1st Edition', '1stedition': '1st Edition', unlimitedholofoil: 'Unlimited holo', unlimited: 'Unlimited', unlimitednormal: 'Unlimited' };
 const vName = (k) => VARIANT_NAMES[k] || (k ? k.replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : 'Regular');
 const fold = ScoutRead.fold;
@@ -345,6 +368,7 @@ async function getDexSets() {
 }
 const numKey = (x) => String(x || '').toUpperCase().replace(/^0+(?=\d)/, '').replace(/([A-Z]+)0+(?=\d)/, '$1');
 async function dexIdFor(card) {
+  if (String(card.id).startsWith('dex:')) return String(card.id).slice(4);
   const cacheKey = 'cardscout.dexid.' + card.id;
   const hit = localStorage.getItem(cacheKey);
   if (hit) return hit === '-' ? null : hit;
@@ -908,6 +932,15 @@ function drawNew() {
   renderLayer();
 }
 document.addEventListener('submit', (e) => { if (e.target.id === 'searchForm') { e.preventDefault(); V.results = null; doSearch(1); } });
+// a card picture that won't load turns into its name
+document.addEventListener('error', (e) => {
+  const im = e.target;
+  if (!im || im.tagName !== 'IMG' || !im.closest('.im, .big-im')) return;
+  const ph = document.createElement('span'); ph.className = 'ph';
+  const box = im.closest('button, .box');
+  ph.textContent = (box && (box.querySelector('.nm, h2') || {}).textContent) || 'Card';
+  im.replaceWith(ph);
+}, true);
 document.addEventListener('change', (e) => { if (e.target.id === 'photo') { fromPhoto(e.target.files && e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (V.modal) { V.modal = null; renderLayer(); } else if (V.sheet) { V.sheet = null; renderLayer(); } }
