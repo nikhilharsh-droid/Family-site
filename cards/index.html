@@ -391,7 +391,8 @@ const worth = (p) => p.cards.reduce((t, c) => t + (c.p || 0) * c.q, 0);
 const count = (p) => p.cards.reduce((t, c) => t + c.q, 0);
 
 /* ---------- card lookups ----------
-   Finding cards: the Pokémon TCG API (names, numbers, sets, pictures).
+   Finding cards: TCGdex first, the Pokémon TCG API if TCGdex has nothing or is down. Pictures: TCGdex, then the
+   Pokémon TCG API's picture server, and for kept cards a copy saved on this site.
    Prices: TCGdex, which reads TCGplayer's market price every day; the Pokémon TCG API's own (older) price is the backup. */
 const PTCG = 'https://api.pokemontcg.io/v2/cards';
 const DEX = 'https://api.tcgdex.net/v2/en';
@@ -399,7 +400,14 @@ const SELECT = 'id,name,number,rarity,set,images,tcgplayer,types,supertype';
 function qName(name) {
   return String(name).replace(/[’']/g, '').split(/[^A-Za-z0-9éÉ]+/).filter(Boolean).map((t) => 'name:' + t + '*').join(' ');
 }
-async function findCards({ name, num, total, page = 1 }) {
+// TCGdex first (it stays up and has today's prices); the Pokémon TCG API if TCGdex has nothing or is down
+async function findCards(q) {
+  let r = null, err = null;
+  try { r = await dexFind(q); } catch (e) { err = e; }
+  if (r && r.cards.length) return r;
+  try { return await ptcgFind(q); } catch (e) { if (r) return r; throw err || e; }
+}
+async function ptcgFind({ name, num, total, page = 1 }) {
   const tries = [];
   const n = num ? 'number:' + String(num).replace(/^0+(?=\d)/, '') : '';
   const t = total ? 'set.printedTotal:' + total : '';
@@ -412,8 +420,7 @@ async function findCards({ name, num, total, page = 1 }) {
   for (let i = 0; i < tries.length; i++) {
     const q = tries[i].join(' ');
     let d;
-    try { d = await getJSON(`${PTCG}?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=48&page=${page}&select=${SELECT}`); }
-    catch (e) { return dexFind({ name, num, total, page }); } // the main card list is down: ask TCGdex instead
+    d = await getJSON(`${PTCG}?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=48&page=${page}&select=${SELECT}`);
     const list = (d && d.data) || [];
     if (!list.length) continue;
     if (i === 1 && tries[i].length === 2 && tries[i][1] === t && list.length > 6) continue;
@@ -429,26 +436,58 @@ async function findCards({ name, num, total, page = 1 }) {
   }
   return { cards: [], sure: false, more: false };
 }
-// backup search on TCGdex, shaped like the main card list's cards
+// search on TCGdex, shaped like the Pokémon TCG API's cards
 async function dexFind({ name, num, total, page = 1 }) {
-  const sets = await getDexSets();
+  const [sets] = await Promise.all([getDexSets(), getPtcgSets()]);
   const byId = Object.fromEntries(sets.map((s, i) => [s.id, Object.assign({ i }, s)]));
   const q = name ? `name=${encodeURIComponent(name)}` : '';
   const want = num ? numKey(num) : '';
   if (!q && !want) return { cards: [], sure: false, more: false };
-  const list = await getJSON(`${DEX}/cards?${[q, want ? 'localId=' + encodeURIComponent(want) : ''].filter(Boolean).join('&')}`);
-  let cards = (Array.isArray(list) ? list : [])
-    .filter((c) => c && c.id && !/\/tcgp\//.test(c.image || '') && (!want || numKey(c.localId) === want))
+  const shape = (list, needNum) => (Array.isArray(list) ? list : [])
+    .filter((c) => c && c.id && !/\/tcgp\//.test(c.image || '') && (!needNum || numKey(c.localId) === want))
     .map((c) => {
       const sid = c.id.slice(0, c.id.length - String(c.localId).length - 1), st = byId[sid];
       if (!st) return null; // Pokémon TCG Pocket and other app-only sets aren't in the list
-      return { id: 'dex:' + c.id, name: c.name, number: c.localId, rarity: '', set: { id: sid, name: st.name, printedTotal: st.official || 0 }, images: c.image ? { small: c.image + '/low.webp', large: c.image + '/high.webp' } : null, _i: st.i };
+      const card = { id: 'dex:' + c.id, name: c.name, number: c.localId, rarity: '', set: { id: sid, name: st.name, printedTotal: st.official || 0 }, images: c.image ? { small: c.image + '/low.webp', large: c.image + '/high.webp' } : {}, _i: st.i };
+      const ps = ptcgSetFor(sid, st.name, st.official);
+      if (ps) { Object.assign(card.images, ptcgPics(ps[0], c.localId)); card.set.releaseDate = ps[3] || ''; }
+      return card;
     }).filter(Boolean);
+  let cards = shape(await getJSON(`${DEX}/cards?${[q, want ? 'localId=' + encodeURIComponent(want) : ''].filter(Boolean).join('&')}`), !!want);
+  let misread = false;
+  if (!cards.length && q && want) { // the number was misread ("5" for "025"): the name alone, sets of the right size first
+    cards = shape(await getJSON(`${DEX}/cards?${q}`), false); misread = true;
+  }
   const exact = (c) => total && c.set.printedTotal === total, near = (c) => total && ScoutRead.lev(String(total), String(c.set.printedTotal)) <= 1;
   cards.sort((a, b) => (exact(b) - exact(a)) || (near(b) - near(a)) || (b._i - a._i));
-  const sure = !!(want && total && cards.filter(exact).length === 1) || !!(want && total && !cards.some(exact) && cards.filter(near).length === 1);
+  const one = (f) => cards.filter(f).length === 1;
+  const sure = !misread && !!(want && total) && (one(exact) || (!cards.some(exact) && one(near)));
   const start = (page - 1) * 48;
   return { cards: cards.slice(start, start + 48), sure, near: sure, more: cards.length > start + 48, step: ['dex'] };
+}
+/* The Pokémon TCG API's picture server (images.pokemontcg.io) is a second home for the same pictures.
+   ptcg-sets.json is its set list (id, name, cards printed, release date), copied from its public data. */
+let ptcgSets = null, ptcgSetsLoading = null;
+function getPtcgSets() {
+  if (ptcgSets) return Promise.resolve(ptcgSets);
+  return ptcgSetsLoading || (ptcgSetsLoading = fetch('/cards/ptcg-sets.json').then((r) => (r.ok ? r.json() : [])).catch(() => [])
+    .then((list) => (ptcgSets = Array.isArray(list) ? list : [])));
+}
+const setKey = (n) => fold(String(n || '').replace(/\b(set|collection|energies|energy)\b/gi, ''));
+const idKey = (id) => String(id || '').toLowerCase().replace(/([a-z])0+(?=\d)/g, '$1');
+function ptcgSetFor(dexId, name, official) {
+  if (!ptcgSets || !ptcgSets.length) return null;
+  const k = setKey(name), byName = ptcgSets.filter((x) => setKey(x[1]) === k);
+  if (byName.length) return byName.find((x) => x[2] === official) || byName[0];
+  const i = idKey(dexId), ids = [i.replace('.', 'pt'), i.replace('.', '')];
+  return ptcgSets.find((x) => ids.includes(x[0])) || null;
+}
+function ptcgPics(setId, localId) {
+  if (!/^[a-z0-9]+$/.test(setId)) return {};
+  const n = /^\d+$/.test(String(localId)) ? String(+localId) : String(localId);
+  if (!/^[A-Za-z0-9-]{1,12}$/.test(n)) return {};
+  const b = `https://images.pokemontcg.io/${setId}/${n}`;
+  return { alt: b + '.png', altL: b + '_hires.png' };
 }
 const VARIANT_NAMES = { normal: 'Regular', holofoil: 'Holo (shiny picture)', reverseholofoil: 'Reverse holo (shiny frame)', '1steditionholofoil': '1st Edition holo', '1steditionnormal': '1st Edition', '1stedition': '1st Edition', unlimitedholofoil: 'Unlimited holo', unlimited: 'Unlimited', unlimitednormal: 'Unlimited' };
 const vName = (k) => VARIANT_NAMES[k] || (k ? k.replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : 'Regular');
@@ -489,11 +528,18 @@ function pricesFrom(obj, wantKeys) {
   return out;
 }
 // -> { prices: { variant: dollars }, at: 'YYYY-MM-DD', src }
+// TCGdex's card page also says the card's rarity, types and kind (Pokémon, Trainer, Energy): copy them onto the card
+function takeDetails(card, d) {
+  if (!d || typeof d !== 'object') return;
+  if (!card.rarity && typeof d.rarity === 'string' && d.rarity !== 'None') card.rarity = d.rarity;
+  if (!Array.isArray(card.types) && (Array.isArray(d.types) || d.category)) { card.types = Array.isArray(d.types) ? d.types.filter((x) => typeof x === 'string') : []; card.supertype = card.supertype || String(d.category || ''); }
+}
 async function getPrices(card) {
   try {
     const id = await dexIdFor(card);
     if (id) {
       const d = await getJSON(`${DEX}/cards/${encodeURIComponent(id)}`);
+      takeDetails(card, d);
       const tp = d && d.pricing && d.pricing.tcgplayer;
       const prices = pricesFrom(tp);
       if (Object.keys(prices).length) return { prices, at: String(tp.updated || '').slice(0, 10) || today(), src: 'TCGplayer market price' };
@@ -511,6 +557,18 @@ function defaultVariant(prices) {
   return ks[0];
 }
 const cardImg = (c, big) => safeUrl(c.images && (big ? c.images.large : c.images.small)) || safeUrl(c.images && c.images.small);
+// every place a card's picture can come from, best first: the family site's saved copy, TCGdex, the Pokémon TCG API
+const savedPic = (id, big) => '/api/cards/img/' + encodeURIComponent(id) + (big ? '/l' : '/s');
+function picsOf(c, big) {
+  const im = c.images || {};
+  const list = [im.saved ? savedPic(c.id, big) : '', ...(big ? [im.large, im.altL] : []), im.small, im.alt, im.saved && big ? savedPic(c.id, false) : '']
+    .map((u) => (u && u.startsWith('/api/cards/img/') ? u : safeUrl(u))).filter(Boolean);
+  return [...new Set(list)];
+}
+function imgTag(c, big, extra = '') {
+  const [first, ...rest] = picsOf(c, big);
+  return first ? `<img src="${esc(first)}"${rest.length ? ` data-alt="${esc(rest.join(' '))}"` : ''} ${extra}>` : `<span class="ph">${esc(c.name)}</span>`;
+}
 
 /* ---------- the card reader (runs in this browser) ---------- */
 const DEBUG = (() => { try { return localStorage.getItem('cardscout.debug') ? (window.__scoutBands = []) : null; } catch (e) { return null; } })();
@@ -651,7 +709,8 @@ async function rankByLook(photo, cards) {
   try {
     const fp = fingerprint(photo);
     const scores = await Promise.all(cards.map(async (c) => {
-      const im = await loadCors(cardImg(c));
+      let im = null;
+      for (const u of picsOf(c).slice(0, 2)) { im = await loadCors(u); if (im) break; }
       if (!im) return -2;
       try { return corr(fp, fingerprint(im)); } catch (e) { return -2; }
     }));
@@ -719,7 +778,8 @@ async function fillDetails(p) {
   for (const id of new Set(need.filter((c) => c.id.startsWith('dex:')).map((c) => c.id))) {
     try {
       const c = await getJSON(`${DEX}/cards/${encodeURIComponent(id.slice(4))}`);
-      if (c && c.id) found[id] = { y: Array.isArray(c.types) ? c.types : [], g: kindOfSuper(c.category), r: c.rarity && c.rarity !== 'None' ? c.rarity : '', z: '' };
+      const ps = c && c.set && (await getPtcgSets(), ptcgSetFor(c.set.id, c.set.name, c.set.cardCount && c.set.cardCount.official));
+      if (c && c.id) found[id] = { y: Array.isArray(c.types) ? c.types : [], g: kindOfSuper(c.category), r: c.rarity && c.rarity !== 'None' ? c.rarity : '', z: (ps && ps[3]) || '' };
     } catch (e) {}
   }
   let changed = false;
@@ -729,6 +789,27 @@ async function fillDetails(p) {
     c.y = f.y; c.g = f.g; if (!c.r && f.r) c.r = f.r; if (!c.z && f.z) c.z = f.z; changed = true;
   }
   if (changed) { save(); if (V.screen === 'binder' && me() === p && !V.busy) render(); }
+}
+/* A copy of each kept card's picture is saved on the family site, so the binder still shows it when both
+   card services are down. Only pictures from the card services: the camera's pictures never leave this device. */
+const picTried = new Set();
+async function savePics(p) {
+  if (!SYNC) return;
+  await getPtcgSets();
+  const need = p.cards.filter((c) => !c.o && !picTried.has(c.id)).slice(0, 24);
+  need.forEach((c) => picTried.add(c.id));
+  let changed = false;
+  for (const c of need) {
+    const im = ownedImages(c);
+    const s = [im.small, im.alt].map(safeUrl).filter(Boolean), l = [im.large, im.altL].map(safeUrl).filter(Boolean);
+    if (!s.length) continue;
+    try {
+      const r = await fetch('/api/cards/img', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, s, l }) });
+      const d = r.ok ? await r.json() : null;
+      if (d && d.ok) { for (const x of p.cards) if (x.id === c.id) x.o = 1; changed = true; }
+    } catch (e) { /* try again next time the binder opens */ }
+  }
+  if (changed) save();
 }
 const filtering = () => !!(V.f.kind || V.f.set || V.f.rar || V.f.q);
 function shownCards(p) {
@@ -740,7 +821,7 @@ const tally = (cs) => ({ n: cs.reduce((a, c) => a + c.q, 0), v: cs.reduce((a, c)
 function tileHTML(c, top) {
   return `<button class="tile${c.k === top ? ' best' : ''}" data-act="openOwned" data-k="${esc(c.k)}">
         ${c.k === top ? '<span class="tag">Top card</span>' : ''}${c.q > 1 ? `<span class="qty">×${c.q}</span>` : ''}
-        <span class="im">${safeUrl(c.m) ? `<img src="${esc(c.m)}" alt="" loading="lazy">` : `<span class="ph">${esc(c.n)}</span>`}</span>
+        <span class="im">${imgTag({ id: c.id, name: c.n, images: ownedImages(c) }, false, 'alt="" loading="lazy"')}</span>
         <span class="nm">${esc(c.n)}</span><span class="st">${kindIcon(c)}${esc(c.s)} · ${esc(c.u)}${c.t ? '/' + esc(c.t) : ''}</span><span class="pr">${c.p == null ? '<span class="muted small">No price yet</span>' : money(c.p * c.q)}</span></button>`;
 }
 function gridHTML(p) {
@@ -788,7 +869,7 @@ function sortedCards(p) {
 }
 function renderBinder(p) {
   const oldest = p.cards.reduce((m, c) => (c.a && (!m || c.a < m) ? c.a : m), '');
-  setTimeout(() => fillDetails(p), 0);
+  setTimeout(() => { fillDetails(p); savePics(p); }, 0);
   app.innerHTML = `<div class="bhead" style="--c:${BADGES[p.badge][1]}">
       <span class="badge" aria-hidden="true">${badgeArt(p.badge)}</span>
       <div class="worth"><span class="lbl">${esc(p.name)}'s ${count(p)} card${count(p) === 1 ? ' is' : 's are'} worth about</span><span class="big">${money(worth(p))}</span>
@@ -942,7 +1023,7 @@ function resultsHTML() {
   if (R.error) return `<div class="empty"><b>Couldn't look that up</b>${esc(R.error)}</div>`;
   if (!R.cards.length) return '<div class="empty"><b>No cards found</b>Check the spelling, or leave the number empty.</div>';
   return `<div class="grid">${R.cards.map((c, i) => `<button class="tile" data-act="openFound" data-i="${i}">
-      <span class="im">${cardImg(c) ? `<img src="${esc(cardImg(c))}" alt="" loading="lazy">` : `<span class="ph">${esc(c.name)}</span>`}</span>
+      <span class="im">${imgTag(c, false, 'alt="" loading="lazy"')}</span>
       <span class="nm">${esc(c.name)}</span><span class="st">${esc(c.set && c.set.name)} · ${esc(c.number)}${c.set && c.set.printedTotal ? '/' + c.set.printedTotal : ''}</span></button>`).join('')}</div>
     ${R.more ? '<div class="row" style="justify-content:center;margin-top:16px"><button class="btn ghost sm" data-act="more">Show more</button></div>' : ''}`;
 }
@@ -982,7 +1063,16 @@ async function openCard(card, mode, owned) {
   renderLayer();
 }
 function cardFromOwned(c) {
-  return { id: c.id, name: c.n, number: c.u, rarity: c.r || '', set: { name: c.s, printedTotal: c.t || 0 }, images: { small: c.m, large: c.L || c.m } };
+  return { id: c.id, name: c.n, number: c.u, rarity: c.r || '', set: { name: c.s, printedTotal: c.t || 0 }, images: ownedImages(c) };
+}
+function ownedImages(c) {
+  const im = { small: c.m, large: c.L || c.m, alt: c.m2, altL: c.L2, saved: !!c.o };
+  if (!im.alt && c.id.startsWith('dex:') && ptcgSets) {
+    const did = c.id.slice(4), sid = did.slice(0, did.length - String(c.u).length - 1);
+    const ps = sid && ptcgSetFor(sid, c.s, c.t);
+    if (ps) Object.assign(im, ptcgPics(ps[0], c.u));
+  }
+  return im;
 }
 function renderLayer() {
   const sh = V.sheet;
@@ -994,7 +1084,7 @@ function renderLayer() {
     const q = sh.owned ? sh.owned.q : sh.qty;
     html += `<div class="sheet" data-act="closeSheet"><div class="box" role="dialog" aria-modal="true" aria-label="${esc(c.name)}">
       <button class="x" data-act="closeSheet" aria-label="Close">✕</button>
-      <div class="big-im">${cardImg(c, true) ? `<img src="${esc(cardImg(c, true))}" alt="${esc(c.name)} card">` : `<span class="ph">${esc(c.name)}</span>`}</div>
+      <div class="big-im">${imgTag(c, true, `alt="${esc(c.name)} card"`)}</div>
       <div class="info">
         <div><h2>${esc(c.name)}</h2><div class="meta">${esc(c.set && c.set.name)} · card ${esc(c.number)}${c.set && c.set.printedTotal ? ' of ' + c.set.printedTotal : ''}${c.rarity ? ' · ' + esc(c.rarity) : ''}</div></div>
         <div class="val">${sh.loading ? '<div class="status" style="justify-content:flex-start;padding:4px 0"><span class="spin"></span>Checking the price…</div>'
@@ -1069,7 +1159,7 @@ document.addEventListener('click', async (e) => {
     const v = sh.variant || '';
     const same = p.cards.find((x) => x.id === c.id && (x.v || '') === v);
     if (same) { same.q = Math.min(99, same.q + sh.qty); same.p = pr.prices[v] ?? same.p; same.a = pr.at || same.a; }
-    else p.cards.push(fixCard({ id: c.id, n: c.name, s: c.set && c.set.name, u: c.number, t: c.set && c.set.printedTotal, r: c.rarity || '', m: cardImg(c), L: cardImg(c, true), v, p: v ? pr.prices[v] : null, a: pr.at, q: sh.qty, d: Date.now(), ...(Array.isArray(c.types) || c.supertype ? { y: c.types || [], g: kindOfSuper(c.supertype) } : {}), z: (c.set && c.set.releaseDate) || '' }));
+    else p.cards.push(fixCard({ id: c.id, n: c.name, s: c.set && c.set.name, u: c.number, t: c.set && c.set.printedTotal, r: c.rarity || '', m: cardImg(c), L: cardImg(c, true), m2: safeUrl(c.images && c.images.alt), L2: safeUrl(c.images && c.images.altL), v, p: v ? pr.prices[v] : null, a: pr.at, q: sh.qty, d: Date.now(), ...(Array.isArray(c.types) || c.supertype ? { y: c.types || [], g: kindOfSuper(c.supertype) } : {}), z: (c.set && c.set.releaseDate) || '' }));
     save();
     V.sheet = null; V.results = null;
     toast(`${c.name} is in your binder! ⭐`);
@@ -1119,6 +1209,8 @@ document.addEventListener('submit', (e) => { if (e.target.id === 'searchForm') {
 document.addEventListener('error', (e) => {
   const im = e.target;
   if (!im || im.tagName !== 'IMG' || !im.closest('.im, .big-im')) return;
+  const rest = (im.dataset.alt || '').split(' ').filter(Boolean);
+  if (rest.length) { im.dataset.alt = rest.slice(1).join(' '); im.src = rest[0]; return; }
   const ph = document.createElement('span'); ph.className = 'ph';
   const box = im.closest('button, .box');
   ph.textContent = (box && (box.querySelector('.nm, h2') || {}).textContent) || 'Card';
@@ -1136,6 +1228,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopC
 S.cur = me() ? S.cur : '';
 V.screen = me() ? 'binder' : 'players';
 render();
+getPtcgSets().then(() => { if (V.screen === 'binder' && !V.sheet && !V.modal) render(); }); // backup pictures for cards kept earlier
 if (SYNC) { syncNow(); setInterval(() => { if (!document.hidden) syncNow(); }, 60000); }
 </script>
 </body>

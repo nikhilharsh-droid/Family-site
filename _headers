@@ -10,7 +10,8 @@
   Cache-Control: public, max-age=31536000, immutable
 
 # Card Scout: the camera (for reading cards, on this page only), the in-browser card reader (needs WebAssembly)
-# and the two public card databases it looks cards up in. Photos never leave the browser.
+# and the two public card databases it looks cards up in. Photos never leave the browser; saved card
+# pictures come from this site's own /api/cards/img (img-src 'self').
 /cards/*
   ! Content-Security-Policy
   ! Permissions-Policy
