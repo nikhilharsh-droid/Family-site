@@ -82,9 +82,28 @@ h2{font-size:clamp(24px,3.6vw,32px);font-weight:800}
 @media (max-width:520px){.actions .btn{font-size:18px;padding:0 12px}}
 .tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 14px}
 .tools .sp{margin-right:auto;color:var(--muted);font-size:15px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow-x:auto;max-width:100%;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{white-space:nowrap}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.filters input,.filters select{min-height:44px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font:inherit;font-size:15px;padding:0 16px}
+.filters input{flex:1 1 200px;min-width:0}
+.filters select{flex:1 1 150px;min-width:0;max-width:100%}
+@media (min-width:700px){.filters select{flex:0 1 220px}}
+.filters select option{background:var(--bg2);color:var(--ink)}
+.tfil{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;margin-bottom:6px;scrollbar-width:none}
+.tfil::-webkit-scrollbar{display:none}
+.tfil button{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-weight:600;font-size:14px;color:var(--ink);white-space:nowrap}
+.tfil button span{color:var(--muted);font-weight:700;margin-left:2px}
+.tfil button.on{background:var(--aqua);border-color:var(--aqua);color:#04211D}
+.tfil button.on span{color:#04211D}
+.fsum{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:2px 0 12px;color:var(--muted)}
+.fsum b{color:var(--marigold)}
+.grp{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:18px 0 10px;font-size:19px}
+.grp span{color:var(--muted);font-size:14px;font-weight:600}
 .seg button{border:0;background:transparent;padding:9px 14px;font-weight:600;font-size:14px;color:var(--muted)}
 .seg button.on{background:rgba(255,255,255,.12);color:var(--ink)}
+@media (max-width:420px){.seg button{padding:9px 10px;font-size:13px}}
 
 /* card grids */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
@@ -302,6 +321,9 @@ function fixCard(c) {
   c.q = Math.max(1, Math.min(99, parseInt(c.q, 10) || 1));
   c.p = typeof c.p === 'number' && isFinite(c.p) ? c.p : null;
   c.d = c.d || Date.now();
+  if (Array.isArray(c.y)) c.y = c.y.filter((x) => typeof x === 'string' && x).slice(0, 3); else delete c.y; // types (unknown until looked up)
+  c.g = typeof c.g === 'string' ? c.g : ''; // Pokémon, Trainer or Energy
+  c.z = typeof c.z === 'string' ? c.z : ''; // the set's release date, for sorting by set
   return c;
 }
 function fixSave(s) {
@@ -373,7 +395,7 @@ const count = (p) => p.cards.reduce((t, c) => t + c.q, 0);
    Prices: TCGdex, which reads TCGplayer's market price every day; the Pokémon TCG API's own (older) price is the backup. */
 const PTCG = 'https://api.pokemontcg.io/v2/cards';
 const DEX = 'https://api.tcgdex.net/v2/en';
-const SELECT = 'id,name,number,rarity,set,images,tcgplayer';
+const SELECT = 'id,name,number,rarity,set,images,tcgplayer,types,supertype';
 function qName(name) {
   return String(name).replace(/[’']/g, '').split(/[^A-Za-z0-9éÉ]+/).filter(Boolean).map((t) => 'name:' + t + '*').join(' ');
 }
@@ -639,7 +661,7 @@ async function rankByLook(photo, cards) {
 }
 
 /* ---------- views ---------- */
-const V = { screen: 'players', results: null, sheet: null, modal: null, sort: 'value', q: { name: '', num: '' }, busy: '' };
+const V = { screen: 'players', results: null, sheet: null, modal: null, sort: 'value', f: {}, q: { name: '', num: '' }, busy: '' };
 const busyView = () => V.screen === 'scan' || V.sheet || V.modal || V.busy;
 const app = $('#app'), layer = $('#layer');
 let stream = null;
@@ -647,6 +669,7 @@ function stopCamera() { if (stream) { stream.getTracks().forEach((t) => t.stop()
 function go(screen) { if (screen !== 'scan') stopCamera(); V.screen = screen; V.sheet = null; render(); window.scrollTo(0, 0); }
 
 function render() {
+  const typing = document.activeElement && document.activeElement.id === 'bq';
   $('#home').hidden = !SYNC;
   const p = me();
   const chip = $('#whoChip');
@@ -657,6 +680,7 @@ function render() {
   else if (V.screen === 'scan') renderScan(p);
   else if (V.screen === 'type') renderType(p);
   renderLayer();
+  if (typing) { const b = $('#bq'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }
 }
 
 function renderPlayers() {
@@ -668,17 +692,103 @@ function renderPlayers() {
   </div>`;
 }
 
+/* ---------- types, sets and filters ---------- */
+const KINDS = { Grass: ['🌿', 'Grass'], Fire: ['🔥', 'Fire'], Water: ['💧', 'Water'], Lightning: ['⚡', 'Lightning'], Psychic: ['🔮', 'Psychic'], Fighting: ['👊', 'Fighting'], Darkness: ['🌑', 'Darkness'], Metal: ['⚙️', 'Metal'], Fairy: ['🧚', 'Fairy'], Dragon: ['🐉', 'Dragon'], Colorless: ['⭐', 'Colorless'], Trainer: ['🎒', 'Trainer'], Energy: ['✨', 'Energy'] };
+const KIND_ORDER = Object.keys(KINDS);
+function kindOfSuper(x) { const f = fold(x || ''); return f === 'trainer' ? 'Trainer' : f === 'energy' ? 'Energy' : f ? 'Pokémon' : ''; }
+function kindsOf(c) {
+  if (c.g === 'Trainer' || c.g === 'Energy') return [c.g];
+  return Array.isArray(c.y) ? c.y.filter((k) => KINDS[k]) : [];
+}
+const kindIcon = (c) => { const k = kindsOf(c)[0]; return k ? KINDS[k][0] + ' ' : ''; };
+// cards kept before types were saved: look them up once, quietly
+const lookedUp = new Set();
+async function fillDetails(p) {
+  const need = p.cards.filter((c) => !Array.isArray(c.y) && !lookedUp.has(c.id));
+  if (!need.length) return;
+  need.forEach((c) => lookedUp.add(c.id));
+  const found = {};
+  const main = [...new Set(need.filter((c) => !c.id.startsWith('dex:')).map((c) => c.id))];
+  for (let i = 0; i < main.length; i += 10) {
+    const ids = main.slice(i, i + 10);
+    try {
+      const d = await getJSON(`${PTCG}?q=${encodeURIComponent('(' + ids.map((x) => `id:"${x}"`).join(' OR ') + ')')}&pageSize=24&select=id,types,supertype,rarity,set`);
+      for (const c of (d && d.data) || []) found[c.id] = { y: Array.isArray(c.types) ? c.types : [], g: kindOfSuper(c.supertype), r: c.rarity || '', z: (c.set && c.set.releaseDate) || '' };
+    } catch (e) {}
+  }
+  for (const id of new Set(need.filter((c) => c.id.startsWith('dex:')).map((c) => c.id))) {
+    try {
+      const c = await getJSON(`${DEX}/cards/${encodeURIComponent(id.slice(4))}`);
+      if (c && c.id) found[id] = { y: Array.isArray(c.types) ? c.types : [], g: kindOfSuper(c.category), r: c.rarity && c.rarity !== 'None' ? c.rarity : '', z: '' };
+    } catch (e) {}
+  }
+  let changed = false;
+  for (const c of p.cards) {
+    const f = found[c.id];
+    if (!f || Array.isArray(c.y)) continue;
+    c.y = f.y; c.g = f.g; if (!c.r && f.r) c.r = f.r; if (!c.z && f.z) c.z = f.z; changed = true;
+  }
+  if (changed) { save(); if (V.screen === 'binder' && me() === p && !V.busy) render(); }
+}
+const filtering = () => !!(V.f.kind || V.f.set || V.f.rar || V.f.q);
+function shownCards(p) {
+  const f = V.f, q = fold(f.q || '');
+  return sortedCards(p).filter((c) => (!f.kind || kindsOf(c).includes(f.kind)) && (!f.set || c.s === f.set) && (!f.rar || c.r === f.rar)
+    && (!q || fold(c.n).includes(q) || fold(c.s).includes(q)));
+}
+const tally = (cs) => ({ n: cs.reduce((a, c) => a + c.q, 0), v: cs.reduce((a, c) => a + (c.p || 0) * c.q, 0) });
+function tileHTML(c, top) {
+  return `<button class="tile${c.k === top ? ' best' : ''}" data-act="openOwned" data-k="${esc(c.k)}">
+        ${c.k === top ? '<span class="tag">Top card</span>' : ''}${c.q > 1 ? `<span class="qty">×${c.q}</span>` : ''}
+        <span class="im">${safeUrl(c.m) ? `<img src="${esc(c.m)}" alt="" loading="lazy">` : `<span class="ph">${esc(c.n)}</span>`}</span>
+        <span class="nm">${esc(c.n)}</span><span class="st">${kindIcon(c)}${esc(c.s)} · ${esc(c.u)}${c.t ? '/' + esc(c.t) : ''}</span><span class="pr">${c.p == null ? '<span class="muted small">No price yet</span>' : money(c.p * c.q)}</span></button>`;
+}
+function gridHTML(p) {
+  const cs = shownCards(p);
+  const top = cs.length && V.sort === 'value' && cs[0].p ? cs[0].k : '';
+  let sum = '';
+  if (filtering()) {
+    const t = tally(cs);
+    sum = `<div class="fsum"><span>${cs.length ? `${t.n} card${t.n === 1 ? '' : 's'} here, worth about <b>${money(t.v)}</b>` : 'No cards match.'}</span><button class="chip" data-act="fclear">✕ Show all</button></div>`;
+  }
+  if (!cs.length) return sum;
+  if (V.sort !== 'set' && V.sort !== 'kind') return sum + `<div class="grid">${cs.map((c) => tileHTML(c, top)).join('')}</div>`;
+  const groups = new Map();
+  for (const c of cs) {
+    const g = V.sort === 'set' ? (c.s || 'Other') : (kindsOf(c)[0] || 'Other');
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(c);
+  }
+  return sum + [...groups].map(([g, list]) => {
+    const t = tally(list), icon = V.sort === 'kind' && KINDS[g] ? KINDS[g][0] + ' ' : '';
+    return `<h3 class="grp">${icon}${esc(g === 'Other' && V.sort === 'kind' ? 'Still checking' : g)}<span>${t.n} card${t.n === 1 ? '' : 's'} · about ${money(t.v)}</span></h3><div class="grid">${list.map((c) => tileHTML(c, '')).join('')}</div>`;
+  }).join('');
+}
+function filtersHTML(p) {
+  if (p.cards.length < 2) return '';
+  const count = (key) => { const m = new Map(); for (const c of p.cards) for (const k of key(c)) if (k) m.set(k, (m.get(k) || 0) + c.q); return m; };
+  const kinds = count(kindsOf), sets = count((c) => [c.s]), rars = count((c) => [c.r]);
+  const opt = (m, cur, all, sortFn) => `<option value="">${all}</option>` + [...m].sort(sortFn || ((a, b) => a[0].localeCompare(b[0]))).map(([k, n]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(k)} (${n})</option>`).join('');
+  return `<div class="filters">
+      <input id="bq" type="search" placeholder="🔎 Find a card" autocomplete="off" value="${esc(V.f.q || '')}" aria-label="Find a card by name">
+      ${sets.size > 1 ? `<select id="fset" aria-label="Set">${opt(sets, V.f.set, 'Every set')}</select>` : ''}
+      ${rars.size > 1 ? `<select id="frar" aria-label="Rarity">${opt(rars, V.f.rar, 'Every rarity')}</select>` : ''}
+    </div>
+    ${kinds.size > 1 ? `<div class="tfil" role="group" aria-label="Type"><button class="${V.f.kind ? '' : 'on'}" data-act="fkind" data-k="">All</button>${KIND_ORDER.filter((k) => kinds.has(k)).map((k) => `<button class="${V.f.kind === k ? 'on' : ''}" data-act="fkind" data-k="${k}">${KINDS[k][0]} ${KINDS[k][1]} <span>${kinds.get(k)}</span></button>`).join('')}</div>` : ''}`;
+}
 function sortedCards(p) {
   const cs = p.cards.slice();
+  const byName = (a, b) => a.n.localeCompare(b.n) || a.u.localeCompare(b.u, undefined, { numeric: true });
+  if (V.sort === 'set') return cs.sort((a, b) => (b.z || '').localeCompare(a.z || '') || a.s.localeCompare(b.s) || a.u.localeCompare(b.u, undefined, { numeric: true }));
+  if (V.sort === 'kind') { const r = (c) => { const k = kindsOf(c)[0]; return k ? KIND_ORDER.indexOf(k) : 99; }; return cs.sort((a, b) => r(a) - r(b) || (b.p || 0) - (a.p || 0) || byName(a, b)); }
   if (V.sort === 'value') cs.sort((a, b) => (b.p || 0) - (a.p || 0) || b.d - a.d);
   else if (V.sort === 'new') cs.sort((a, b) => b.d - a.d);
   else cs.sort((a, b) => a.n.localeCompare(b.n) || a.u.localeCompare(b.u, undefined, { numeric: true }));
   return cs;
 }
 function renderBinder(p) {
-  const cs = sortedCards(p);
   const oldest = p.cards.reduce((m, c) => (c.a && (!m || c.a < m) ? c.a : m), '');
-  const top = cs.length && V.sort === 'value' && cs[0].p ? cs[0].k : '';
+  setTimeout(() => fillDetails(p), 0);
   app.innerHTML = `<div class="bhead" style="--c:${BADGES[p.badge][1]}">
       <span class="badge" aria-hidden="true">${badgeArt(p.badge)}</span>
       <div class="worth"><span class="lbl">${esc(p.name)}'s ${count(p)} card${count(p) === 1 ? ' is' : 's are'} worth about</span><span class="big">${money(worth(p))}</span>
@@ -686,13 +796,10 @@ function renderBinder(p) {
     </div>
     <div class="actions"><button class="btn" data-act="scan">📷 Scan a card</button><button class="btn gold" data-act="type">⌨️ Type a name</button></div>
     ${p.cards.length ? `<div class="tools"><span class="sp">Sort</span><div class="seg" role="group" aria-label="Sort cards">
-        ${[['value', 'Most valuable'], ['new', 'Newest'], ['az', 'A to Z']].map(([k, l]) => `<button data-act="sort" data-k="${k}" class="${V.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        ${[['value', 'Most valuable'], ['new', 'Newest'], ['az', 'A to Z'], ['set', 'Set'], ['kind', 'Type']].map(([k, l]) => `<button data-act="sort" data-k="${k}" class="${V.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <button class="chip" data-act="reprice">↻ Update prices</button></div>
       <div id="reprice" hidden><div class="status"><span class="spin"></span><span id="repriceMsg">Checking prices…</span></div><div class="progress"><i id="repriceBar"></i></div></div>
-      <div class="grid">${cs.map((c) => `<button class="tile${c.k === top ? ' best' : ''}" data-act="openOwned" data-k="${esc(c.k)}">
-        ${c.k === top ? '<span class="tag">Top card</span>' : ''}${c.q > 1 ? `<span class="qty">×${c.q}</span>` : ''}
-        <span class="im">${safeUrl(c.m) ? `<img src="${esc(c.m)}" alt="" loading="lazy">` : `<span class="ph">${esc(c.n)}</span>`}</span>
-        <span class="nm">${esc(c.n)}</span><span class="st">${esc(c.s)} · ${esc(c.u)}${c.t ? '/' + esc(c.t) : ''}</span><span class="pr">${c.p == null ? '<span class="muted small">No price yet</span>' : money(c.p * c.q)}</span></button>`).join('')}</div>`
+      ${filtersHTML(p)}<div id="gridWrap">${gridHTML(p)}</div>`
     : `<div class="empty"><b>Your binder is empty</b>Scan your first card, or type its name.</div>`}
     <div class="row" style="justify-content:center;margin-top:28px"><button class="chip" data-act="players">Switch binder</button><button class="chip" data-act="settings">Grown-ups</button></div>`;
 }
@@ -941,7 +1048,9 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   const a = t.dataset.act, p = me();
   if (a === 'closeSheet') { if (t.classList.contains('sheet') && e.target !== t) return; V.sheet = null; renderLayer(); return; }
-  if (a === 'pick') { S.cur = t.dataset.id; save(); go('binder'); }
+  if (a === 'pick') { S.cur = t.dataset.id; V.f = {}; save(); go('binder'); }
+  else if (a === 'fkind') { V.f.kind = t.dataset.k; render(); }
+  else if (a === 'fclear') { V.f = {}; render(); }
   else if (a === 'players') go('players');
   else if (a === 'binder') { V.results = null; go('binder'); }
   else if (a === 'scan') { V.results = null; go('scan'); }
@@ -960,7 +1069,7 @@ document.addEventListener('click', async (e) => {
     const v = sh.variant || '';
     const same = p.cards.find((x) => x.id === c.id && (x.v || '') === v);
     if (same) { same.q = Math.min(99, same.q + sh.qty); same.p = pr.prices[v] ?? same.p; same.a = pr.at || same.a; }
-    else p.cards.push(fixCard({ id: c.id, n: c.name, s: c.set && c.set.name, u: c.number, t: c.set && c.set.printedTotal, r: c.rarity || '', m: cardImg(c), L: cardImg(c, true), v, p: v ? pr.prices[v] : null, a: pr.at, q: sh.qty, d: Date.now() }));
+    else p.cards.push(fixCard({ id: c.id, n: c.name, s: c.set && c.set.name, u: c.number, t: c.set && c.set.printedTotal, r: c.rarity || '', m: cardImg(c), L: cardImg(c, true), v, p: v ? pr.prices[v] : null, a: pr.at, q: sh.qty, d: Date.now(), ...(Array.isArray(c.types) || c.supertype ? { y: c.types || [], g: kindOfSuper(c.supertype) } : {}), z: (c.set && c.set.releaseDate) || '' }));
     save();
     V.sheet = null; V.results = null;
     toast(`${c.name} is in your binder! ⭐`);
@@ -1015,7 +1124,8 @@ document.addEventListener('error', (e) => {
   ph.textContent = (box && (box.querySelector('.nm, h2') || {}).textContent) || 'Card';
   im.replaceWith(ph);
 }, true);
-document.addEventListener('change', (e) => { if (e.target.id === 'photo') { fromPhoto(e.target.files && e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('input', (e) => { if (e.target.id === 'bq') { V.f.q = e.target.value; const g = $('#gridWrap'), p = me(); if (g && p) g.innerHTML = gridHTML(p); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'fset' || e.target.id === 'frar') { V.f[e.target.id === 'fset' ? 'set' : 'rar'] = e.target.value; render(); return; } if (e.target.id === 'photo') { fromPhoto(e.target.files && e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (V.modal) { V.modal = null; renderLayer(); } else if (V.sheet) { V.sheet = null; renderLayer(); } }
   if (e.key === 'Enter' && V.modal && document.activeElement && document.activeElement.id === 'pname') { e.preventDefault(); $('[data-act="createPlayer"]', layer).click(); }
