@@ -61,15 +61,19 @@ h2{font-size:clamp(24px,3.6vw,32px);font-weight:800}
 .collectors{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
 .who{display:grid;gap:10px;justify-items:center;padding:22px 16px 18px;border-radius:26px;background:var(--panel);border:2px solid transparent;text-align:center;transition:transform .15s,border-color .15s}
 .who:hover{transform:translateY(-3px);border-color:var(--c,var(--aqua))}
-.badge{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:44px;background:var(--c,var(--aqua));box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
+.badge{width:92px;height:92px;display:grid;place-items:center}
+.badge svg,.badges svg,.mini svg{display:block;width:100%;height:100%;filter:drop-shadow(0 5px 6px rgba(0,0,0,.45));transition:transform .2s}
+.who:hover .badge svg{transform:rotate(-7deg) scale(1.06)}
+.mini{width:26px;height:26px;flex:none}
+.mini svg{filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
 .who b{font-family:var(--display);font-size:24px;font-weight:800}
 .who span{color:var(--muted);font-size:15px}
 .who.add{border:2px dashed var(--line);background:transparent}
-.who.add .badge{background:rgba(255,255,255,.08);font-size:40px}
+.badge.plus{width:84px;height:84px;margin:4px;border-radius:50%;background:rgba(255,255,255,.08);font-size:40px}
 
 /* binder header */
 .bhead{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;padding:18px;border-radius:28px;background:linear-gradient(135deg,var(--panel2),var(--panel));border:1px solid var(--line);margin-bottom:16px}
-.bhead .badge{width:72px;height:72px;font-size:38px}
+.bhead .badge{width:80px;height:80px}
 .worth{display:grid;gap:2px}
 .worth .lbl{color:var(--muted);font-weight:600;font-size:15px}
 .worth .big{font-family:var(--display);font-weight:800;font-size:clamp(38px,7vw,60px);color:var(--marigold);line-height:1;letter-spacing:-.03em}
@@ -153,8 +157,9 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
 .modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(5,6,18,.8)}
 .modal .box{width:min(460px,100%);border-radius:26px;background:var(--bg2);border:1px solid var(--line);padding:22px;display:grid;gap:16px}
 .badges{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.badges button{aspect-ratio:1;border-radius:50%;border:3px solid transparent;font-size:32px;background:var(--c)}
-.badges button.on{border-color:#fff;transform:scale(1.06)}
+.badges button{aspect-ratio:1;border-radius:18px;border:3px solid transparent;padding:6px;background:rgba(255,255,255,.04)}
+.badges button.on{border-color:#fff;background:rgba(255,255,255,.12)}
+.badges button.on svg{transform:scale(1.08)}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateX(-50%);z-index:60;padding:14px 22px;border-radius:999px;background:var(--marigold);color:#2A1B00;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
 .spin{width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:var(--aqua);animation:sp 0.8s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -214,6 +219,75 @@ async function getJSON(url, ms = 20000) {
 /* ---------- saves (this browser, plus the family site when it runs there) ---------- */
 const KEY = 'cardscout.v1';
 const BADGES = [['⚡', '#FFB627'], ['🔥', '#FF5E5B'], ['💧', '#4DA3FF'], ['🌿', '#7BE0A6'], ['⭐', '#F7D154'], ['🌙', '#8E5CF7'], ['❄️', '#9BE7FF'], ['🪨', '#C9A27E']];
+/* badge art: each badge is a metal pin with coloured enamel and a raised symbol */
+const PIN = (() => {
+  const poly = (pts) => 'M' + pts.join(' L') + ' Z';
+  const ring = (n, r1, r2, rot) => { const p = []; for (let i = 0; i < n * 2; i++) { const a = rot + (Math.PI * i) / n, r = i % 2 ? r2 : r1; p.push((50 + r * Math.cos(a)).toFixed(1) + ' ' + (50 + r * Math.sin(a)).toFixed(1)); } return poly(p); };
+  const shape = {
+    hex: poly(['50 4', '90 27', '90 73', '50 96', '10 73', '10 27']),
+    flat: poly(['4 50', '27 10', '73 10', '96 50', '73 90', '27 90']),
+    oct: poly(['31 5', '69 5', '95 31', '95 69', '69 95', '31 95', '5 69', '5 31']),
+    shield: 'M50 4 L91 17 Q92 66 50 96 Q8 66 9 17 Z',
+    diamond: poly(['50 3', '97 50', '50 97', '3 50']),
+    circle: 'M50 4 A46 46 0 1 1 49.9 4 Z',
+    sun: ring(14, 47, 40, -Math.PI / 2),
+    penta: poly(['50 4', '95 37', '78 93', '22 93', '5 37']),
+  };
+  const star = (cx, cy, R, r) => { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (Math.PI * i) / 5, k = i % 2 ? r : R; p.push((cx + k * Math.cos(a)).toFixed(1) + ' ' + (cy + k * Math.sin(a)).toFixed(1)); } return poly(p); };
+  // each symbol: [filled shape, extra detail lines drawn darker]
+  const icon = {
+    bolt: ['M57 17 L30 55 H47 L40 83 L71 43 H54 L62 17 Z', ''],
+    flame: ['M50 15 C59 30 72 38 70 59 C69 73 60 83 50 83 C38 83 30 73 30 61 C30 50 36 44 41 37 C42 46 45 50 49 51 C46 40 46 28 50 15 Z', 'M50 80 C43 80 40 74 41 68 C42 63 46 60 48 56 C50 62 56 64 57 70 C58 75 55 80 50 80'],
+    drop: ['M50 15 C61 32 72 44 72 59 C72 72 62 82 50 82 C38 82 28 72 28 59 C28 44 39 32 50 15 Z', 'M38 60 C38 52 42 46 45 42'],
+    leaf: ['M27 73 C27 43 45 25 75 25 C75 54 58 73 29 73 Z', 'M30 70 L66 34 M44 56 L44 44 M53 47 L62 47 M40 61 L50 62'],
+    star: [star(50, 53, 30, 12.5), 'M50 23 L50 53 M78.5 43.7 L50 53 M67.6 77.3 L50 53 M32.4 77.3 L50 53 M21.5 43.7 L50 53'],
+    moon: ['M57 19 A31 31 0 1 0 77 68 A25 25 0 1 1 57 19 Z ' + star(70, 33, 9, 3.6), ''],
+    snow: ['', 'M50 18 V82 M22.3 34 L77.7 66 M22.3 66 L77.7 34 M42 22 L50 30 L58 22 M42 78 L50 70 L58 78 M21 44 L32 41 L29 30 M79 56 L68 59 L71 70 M21 56 L32 59 L29 70 M79 44 L68 41 L71 30'],
+    rock: ['M34 28 L66 28 L79 47 L50 81 L21 47 Z', 'M21 47 L79 47 M34 28 L42 47 L50 81 L58 47 L66 28 M42 47 L50 28 L58 47'],
+  };
+  const metal = {
+    gold: ['#FFF6CF', '#E8BE52', '#A77818', '#F6DA86', '#7A5410'],
+    silver: ['#FFFFFF', '#C9D2DC', '#7D8896', '#E9EEF3', '#4E5966'],
+    bronze: ['#FFE3C4', '#D29560', '#8A5428', '#ECBB8C', '#5E3519'],
+  };
+  // [shape, symbol, rim metal, symbol metal, enamel]
+  const art = [
+    ['hex', 'bolt', 'gold', 'silver', '#E89A00'], ['shield', 'flame', 'gold', 'gold', '#D8342F'], ['circle', 'drop', 'silver', 'silver', '#1F6FD6'], ['diamond', 'leaf', 'gold', 'gold', '#1E9A57'],
+    ['sun', 'star', 'gold', 'gold', '#2B3990'], ['penta', 'moon', 'silver', 'silver', '#5B2BC4'], ['oct', 'snow', 'silver', 'silver', '#1C86C9'], ['flat', 'rock', 'bronze', 'silver', '#7A4B26'],
+  ];
+  const sc = (k) => `transform="translate(50 50) scale(${k}) translate(-50 -50)"`;
+  let n = 0;
+  return (i) => {
+    const [sh, ic, mt, st, color] = art[i] || art[0];
+    const m = metal[mt], y = metal[st], d = shape[sh], [fill, lines] = icon[ic], id = 'pin' + (++n);
+    const mg = (name, a, b, c, e, m) => `<linearGradient id="${id + name}" gradientUnits="userSpaceOnUse" x1="${a}" y1="${b}" x2="${c}" y2="${e}"><stop offset="0" stop-color="${m[0]}"/><stop offset=".35" stop-color="${m[1]}"/><stop offset=".62" stop-color="${m[2]}"/><stop offset=".85" stop-color="${m[3]}"/><stop offset="1" stop-color="${m[2]}"/></linearGradient>`;
+    const stroke = 'stroke-linejoin="round" stroke-linecap="round"';
+    const symbol = (paint, extra) => `${fill ? `<path d="${fill}" fill="${paint}" ${extra}/>` : ''}${lines && !fill ? `<path d="${lines}" fill="none" stroke="${paint}" stroke-width="7" ${stroke}/>` : ''}`;
+    return `<svg viewBox="0 0 100 100" role="img" aria-hidden="true" focusable="false"><defs>
+      ${mg('a', 10, 5, 90, 95, m)}${mg('b', 85, 90, 15, 10, m)}${mg('c', 30, 18, 70, 84, y)}
+      <radialGradient id="${id}e" cx="42%" cy="34%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="${color}" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <clipPath id="${id}k"><path d="${d}" ${sc(0.76)}/></clipPath></defs>
+      <path d="${d}" fill="url(#${id}a)" stroke="url(#${id}a)" stroke-width="5" ${stroke}/>
+      <path d="${d}" fill="${m[4]}" ${sc(0.9)} opacity=".55"/>
+      <path d="${d}" fill="url(#${id}b)" ${sc(0.86)}/>
+      <path d="${d}" fill="${color}" ${sc(0.76)}/>
+      <g clip-path="url(#${id}k)">
+        <path d="${d}" fill="url(#${id}e)" ${sc(0.76)}/>
+        <path d="${d}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="6" ${sc(0.76)}/>
+        <g transform="translate(50 50) scale(.72) translate(-50 -50)">
+          <g transform="translate(1.6 2.6)" opacity=".45">${symbol('#000', '')}${lines && fill ? `<path d="${lines}" fill="none" stroke="#000" stroke-width="2.4" ${stroke}/>` : ''}</g>
+          ${symbol(`url(#${id}c)`, `stroke="${y[4]}" stroke-width="1.6" ${stroke}`)}
+          ${lines && fill ? `<path d="${lines}" fill="none" stroke="${y[4]}" stroke-width="2.2" opacity=".75" ${stroke}/>` : ''}
+          ${lines && !fill ? `<path d="${lines}" fill="none" stroke="${y[0]}" stroke-width="2" opacity=".7" transform="translate(-.6 -.8)" ${stroke}/>` : ''}
+        </g>
+        <path d="M-10 -10 H110 V40 Q50 58 -10 40 Z" fill="url(#${id}s)" opacity=".8"/>
+      </g>
+      <path d="${d}" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.2" ${sc(0.97)} stroke-dasharray="0 0"/>
+    </svg>`;
+  };
+})();
+const badgeArt = (i) => PIN(i);
 function fixPlayer(p) {
   p = p && typeof p === 'object' ? p : {};
   p.id = typeof p.id === 'string' ? p.id : uid();
@@ -576,7 +650,7 @@ function render() {
   $('#home').hidden = !SYNC;
   const p = me();
   const chip = $('#whoChip');
-  if (p && V.screen !== 'players') { chip.hidden = false; chip.innerHTML = `${BADGES[p.badge][0]} <span>${esc(p.name)}</span>`; }
+  if (p && V.screen !== 'players') { chip.hidden = false; chip.innerHTML = `<span class="mini">${badgeArt(p.badge)}</span><span>${esc(p.name)}</span>`; }
   else chip.hidden = true;
   if (V.screen === 'players' || !p) renderPlayers();
   else if (V.screen === 'binder') renderBinder(p);
@@ -589,8 +663,8 @@ function renderPlayers() {
   const ps = S.players.slice().sort((a, b) => a.created - b.created);
   app.innerHTML = `<div class="hero"><h1>Who's collecting?</h1><p class="muted">Pick your binder. Scan a card to see what it's worth and keep it.</p></div>
   <div class="collectors">
-    ${ps.map((p) => `<button class="who" data-act="pick" data-id="${esc(p.id)}" style="--c:${BADGES[p.badge][1]}"><span class="badge" aria-hidden="true">${BADGES[p.badge][0]}</span><b>${esc(p.name)}</b><span>${count(p)} card${count(p) === 1 ? '' : 's'} · about ${money(worth(p))}</span></button>`).join('')}
-    ${S.players.length < 8 ? `<button class="who add" data-act="newPlayer"><span class="badge" aria-hidden="true">＋</span><b>New binder</b><span>For a new collector</span></button>` : ''}
+    ${ps.map((p) => `<button class="who" data-act="pick" data-id="${esc(p.id)}" style="--c:${BADGES[p.badge][1]}"><span class="badge" aria-hidden="true">${badgeArt(p.badge)}</span><b>${esc(p.name)}</b><span>${count(p)} card${count(p) === 1 ? '' : 's'} · about ${money(worth(p))}</span></button>`).join('')}
+    ${S.players.length < 8 ? `<button class="who add" data-act="newPlayer"><span class="badge plus" aria-hidden="true">＋</span><b>New binder</b><span>For a new collector</span></button>` : ''}
   </div>`;
 }
 
@@ -606,7 +680,7 @@ function renderBinder(p) {
   const oldest = p.cards.reduce((m, c) => (c.a && (!m || c.a < m) ? c.a : m), '');
   const top = cs.length && V.sort === 'value' && cs[0].p ? cs[0].k : '';
   app.innerHTML = `<div class="bhead" style="--c:${BADGES[p.badge][1]}">
-      <span class="badge" aria-hidden="true">${BADGES[p.badge][0]}</span>
+      <span class="badge" aria-hidden="true">${badgeArt(p.badge)}</span>
       <div class="worth"><span class="lbl">${esc(p.name)}'s ${count(p)} card${count(p) === 1 ? ' is' : 's are'} worth about</span><span class="big">${money(worth(p))}</span>
       ${p.cards.length ? `<span class="muted small">${oldest && daysAgo(oldest) > 7 ? `Some prices are from ${niceDate(oldest)}.` : 'Estimated from TCGplayer market prices.'}</span>` : ''}</div>
     </div>
@@ -927,7 +1001,7 @@ function drawNew() {
   m.focus = '#pname';
   m.html = `<h2>New binder</h2>
     <label class="f">Collector's first name<input id="pname" maxlength="16" autocomplete="off" value="${esc(m.name || '')}"></label>
-    <div><div style="font-weight:700;margin-bottom:8px">Pick a badge</div><div class="badges">${BADGES.map(([em, c], i) => `<button data-act="badge" data-i="${i}" class="${i === m.pick ? 'on' : ''}" style="--c:${c}" aria-label="Badge ${i + 1}">${em}</button>`).join('')}</div></div>
+    <div><div style="font-weight:700;margin-bottom:8px">Pick a badge</div><div class="badges">${BADGES.map(([em, c], i) => `<button data-act="badge" data-i="${i}" class="${i === m.pick ? 'on' : ''}" style="--c:${c}" aria-label="Badge ${i + 1}">${badgeArt(i)}</button>`).join('')}</div></div>
     <div class="row"><button class="btn" data-act="createPlayer" style="flex:1">Make my binder</button><button class="btn ghost sm" data-act="closeModal">Cancel</button></div>`;
   renderLayer();
 }
