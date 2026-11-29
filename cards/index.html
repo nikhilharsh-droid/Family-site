@@ -917,7 +917,7 @@ document.addEventListener('click', async (e) => {
     renderLayer();
   }
   else if (a === 'delAsk') {
-    V.modal = { html: `<h2>Delete ${esc(p.name)}'s binder?</h2><p class="muted" style="margin:0">This removes all ${count(p)} cards${SYNC ? ' on every computer' : ''}. It can't be undone.</p><div class="row"><button class="btn danger" data-act="delYes" style="flex:1">Delete</button><button class="btn ghost sm" data-act="closeModal">Cancel</button></div>` };
+    V.modal = { html: `<h2>Delete ${esc(p.name)}'s binder?</h2><p class="muted" style="margin:0">This removes ${count(p) === 1 ? 'its 1 card' : 'all ' + count(p) + ' cards'}${SYNC ? ' on every computer' : ''}. It can't be undone.</p><div class="row"><button class="btn danger" data-act="delYes" style="flex:1">Delete</button><button class="btn ghost sm" data-act="closeModal">Cancel</button></div>` };
     renderLayer();
   }
   else if (a === 'delYes') { S.players = S.players.filter((x) => x.id !== p.id); S.deleted[p.id] = Date.now(); S.cur = ''; V.modal = null; save(); go('players'); }
