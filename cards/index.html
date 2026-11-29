@@ -637,7 +637,7 @@ function bestVote(votes) {
   const total = +Object.entries(tot).sort((a, b) => b[1] - a[1])[0][0];
   return { count: list.length, pick: { num: n, total } };
 }
-async function readCard(card, wholePhoto) {
+async function readCard(card, wholePhoto, quick) {
   const w = await getReader();
   const NAMES = window.SCOUT_NAMES || [];
   let name = null, num = null;
@@ -678,7 +678,7 @@ async function readCard(card, wholePhoto) {
     const best = bestVote(votes);
     if (best) num = best.pick;
   }
-  if (!name || !num) {
+  if ((!name || !num) && !quick) {
     // look at the whole picture: slower, but finds the card wherever it is
     const scale = Math.min(1, 1600 / Math.max(card.width, card.height));
     const whole = band(card, 0, 0, 1, 1, Math.round(card.height * scale), false);
@@ -724,7 +724,7 @@ const V = { screen: 'players', results: null, sheet: null, modal: null, sort: 'v
 const busyView = () => V.screen === 'scan' || V.sheet || V.modal || V.busy;
 const app = $('#app'), layer = $('#layer');
 let stream = null;
-function stopCamera() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+function stopCamera() { stopAuto(); if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
 function go(screen) { if (screen !== 'scan') stopCamera(); V.screen = screen; V.sheet = null; render(); window.scrollTo(0, 0); }
 
 function render() {
@@ -892,7 +892,7 @@ function renderScan(p) {
       <div class="guide" aria-hidden="true"><i class="a">Name here</i><i class="b">Number here</i></div>
       <div class="off" id="camOff"><div><div class="spin" style="margin:0 auto 12px"></div>Turning on the camera…</div></div>
     </div>
-    <div class="say" id="say">Hold your card inside the box, big and bright.</div>
+    <div class="say" id="say">Hold your card inside the box and keep it still. I'll take the picture by myself.</div>
     <div class="snaprow"><button class="btn snap" id="snapBtn" data-act="snap" disabled>📸 Snap!</button></div>
     <div class="snaprow"><button class="chip" data-act="flip" id="flipBtn" hidden>🔄 Other camera</button><label class="chip" style="cursor:pointer">🖼️ Use a photo<input type="file" accept="image/*" capture="environment" id="photo" hidden></label><button class="chip" data-act="type">⌨️ Type the name instead</button></div>
     <div class="hint"><div><b>💡</b>Bright room, no shine on the card</div><div><b>🖐️</b>Hold still for a second</div><div><b>🔍</b>Name and number must be sharp</div></div>
@@ -914,6 +914,7 @@ async function startCamera() {
     off.hidden = true; btn.disabled = false;
     try { const devs = await navigator.mediaDevices.enumerateDevices(); $('#flipBtn').hidden = devs.filter((d) => d.kind === 'videoinput').length < 2; } catch (e) {}
     getReader().catch(() => {}); // warm up the reader while they line up the card
+    startAuto();
   } catch (e) {
     off.hidden = false;
     off.innerHTML = e && e.name === 'NotAllowedError'
@@ -921,9 +922,10 @@ async function startCamera() {
       : '<div>Couldn\'t start the camera. Use a photo or type the name.</div>';
   }
 }
-// grab what's inside the box, as an upright card picture
-function grabCard() {
+// where the box sits in the camera's own picture
+function boxInVideo() {
   const vid = $('#vid'), cam = $('#cam'), guide = $('.guide');
+  if (!vid || !cam || !guide) return null;
   const vw = vid.videoWidth, vh = vid.videoHeight;
   if (!vw || !vh) return null;
   const cr = cam.getBoundingClientRect(), gr = guide.getBoundingClientRect();
@@ -934,6 +936,13 @@ function grabCard() {
   if (mirror) gx = cr.width - gx - gr.width;
   const sx = Math.max(0, (gx - ox) / k), sy = Math.max(0, (gy - oy) / k);
   const sw = Math.min(vw - sx, gr.width / k), sh = Math.min(vh - sy, gr.height / k);
+  return { vid, sx, sy, sw, sh };
+}
+// grab what's inside the box, as an upright card picture
+function grabCard() {
+  const b = boxInVideo();
+  if (!b) return null;
+  const { vid, sx, sy, sw, sh } = b;
   const c = document.createElement('canvas');
   const outH = Math.min(1100, Math.max(600, Math.round(sh)));
   c.height = outH; c.width = Math.round(outH * sw / sh);
@@ -942,22 +951,73 @@ function grabCard() {
   g.drawImage(vid, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c;
 }
+/* Auto snap: a few times a second, look at a tiny grey copy of the box (on this device, nothing is sent).
+   When the picture has held still for a moment, read it. A card read twice and not found waits until the
+   picture changes, so an empty box doesn't keep the reader busy. The Snap button still works any time. */
+let autoT = null;
+function stopAuto() { if (autoT) { clearTimeout(autoT); autoT = null; } }
+const tinyCanvas = document.createElement('canvas'); tinyCanvas.width = 24; tinyCanvas.height = 34;
+function tinyLook() {
+  const b = boxInVideo();
+  if (!b) return null;
+  const g = tinyCanvas.getContext('2d', { willReadFrequently: true });
+  g.drawImage(b.vid, b.sx, b.sy, b.sw, b.sh, 0, 0, 24, 34);
+  const d = g.getImageData(0, 0, 24, 34).data, out = new Float32Array(24 * 34);
+  for (let i = 0; i < out.length; i++) out[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+  return out;
+}
+const lookDiff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]); return t / a.length; };
+function startAuto() {
+  stopAuto();
+  const A = { prev: null, still: 0, tried: null, here: 0, name: '' };
+  const tick = async () => {
+    autoT = null;
+    if (V.screen !== 'scan' || !stream) return;
+    if (!document.hidden && !V.busy && !V.sheet && !V.modal) {
+      const t = tinyLook();
+      if (t) {
+        const moved = A.prev ? lookDiff(A.prev, t) : 99;
+        A.prev = t;
+        A.still = moved < 6 ? A.still + 1 : 0;
+        if (A.tried && lookDiff(A.tried, t) > 12) { A.tried = null; A.here = 0; A.name = ''; }
+        if (A.still >= 3 && A.here < 2) { // still for about 3/4 of a second
+          A.tried = t; A.here++;
+          const card = grabCard();
+          if (card) await identify(card, false, A);
+          if (V.screen !== 'scan' || !stream) return;
+        }
+      }
+    }
+    if (V.screen === 'scan' && stream) autoT = setTimeout(tick, 250);
+  };
+  autoT = setTimeout(tick, 800);
+}
 async function snap() {
   if (V.busy) return;
   const card = grabCard();
   if (!card) return;
   await identify(card, false);
 }
-async function identify(card, wholePhoto) {
+async function identify(card, wholePhoto, auto) {
   if (DEBUG) { DEBUG.length = 0; DEBUG.push(card.toDataURL('image/png')); }
   const say = $('#say'), cam = $('#cam'), btn = $('#snapBtn');
   const setSay = (t) => { if (say) say.textContent = t; };
   V.busy = 'reading'; if (cam) cam.classList.add('busy'); if (btn) btn.disabled = true;
   try {
     await getReader(setSay);
-    setSay('Reading your card…');
-    let r = await readCard(card, wholePhoto);
-    if (!r.name && !r.num && !wholePhoto) { // a few webcams flip their own picture: try it the other way round
+    setSay(auto ? 'Looking at your card…' : 'Reading your card…');
+    let r = await readCard(card, wholePhoto, !!auto);
+    if (auto) {
+      // go on when both the name and the number read, or the same name read twice (a worn or hidden number)
+      const sameName = r.name && auto.name === r.name;
+      auto.name = r.name || '';
+      if (!(r.name && r.num) && !sameName) {
+        setSay(r.name ? `I see ${r.name}! Keep it still so I can read the number.` : 'Hold your card inside the box and keep it still. I\'ll take the picture by myself.');
+        return;
+      }
+      if (!r.num) { const full = await readCard(card, false); if (full.name) r = full; } // last careful look for the number
+    }
+    if (!r.name && !r.num && !wholePhoto && !auto) { // a few webcams flip their own picture: try it the other way round
       const f = document.createElement('canvas'); f.width = card.width; f.height = card.height;
       const fg = f.getContext('2d'); fg.translate(f.width, 0); fg.scale(-1, 1); fg.drawImage(card, 0, 0);
       const r2 = await readCard(f, false);
