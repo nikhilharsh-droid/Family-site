@@ -309,6 +309,7 @@ async function findCards({ name, num, total, page = 1 }) {
   const t = total ? 'set.printedTotal:' + total : '';
   const nm = name ? qName(name) : '';
   if (nm && n && t) tries.push([nm, n, t]);
+  if (nm && n && t) tries.push([nm, t]); // the number was misread ("5" for "025"): the name in a set that size, if that's only a few
   if (nm && n) tries.push([nm, n]);
   if (n && t) tries.push([n, t]);
   if (nm) tries.push([nm]);
@@ -317,6 +318,7 @@ async function findCards({ name, num, total, page = 1 }) {
     const d = await getJSON(`${PTCG}?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=48&page=${page}&select=${SELECT}`);
     const list = (d && d.data) || [];
     if (!list.length) continue;
+    if (i === 1 && tries[i].length === 2 && tries[i][1] === t && list.length > 6) continue;
     let cards = list, sure = i === 0 && !!(nm && n && t);
     if (!sure && total && nm && n && tries[i].length === 2) {
       // the set size was misread ("65" for "165"): put the sets whose size is one slip away first
