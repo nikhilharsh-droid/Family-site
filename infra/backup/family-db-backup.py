@@ -10,8 +10,8 @@ Only Python 3's standard library is used. No secrets live in this file or in the
 copies it writes: the token is read from a file only its owner can read.
 
 Settings (environment, or ~/.config/family-backup/env as KEY=value lines):
-  CF_ACCOUNT_ID   Cloudflare account id
-  CF_D1_ID        D1 database id (the database named pawsandkeys)
+  CF_ACCOUNT_ID   Cloudflare account id (optional: found from the token)
+  CF_D1_ID        D1 database id (optional: found by the name pawsandkeys)
   CF_TOKEN_FILE   file holding a Cloudflare API token with only "D1 Read"
                   (default ~/.config/family-backup/token, must be mode 600)
   BACKUP_DIR      where copies go (default ~/backups/family-site)
@@ -56,6 +56,18 @@ def read_token(path):
     if st.st_mode & 0o077:
         raise RuntimeError(f"Token file {path} can be read by others; run: chmod 600 {path}")
     return open(path).read().strip()
+
+
+DB_NAME = "pawsandkeys"
+
+
+def api_get(path, token):
+    req = urllib.request.Request("https://api.cloudflare.com/client/v4" + path, headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)["result"]
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Cloudflare API {path.split('?')[0]} failed with HTTP {e.code}") from None
 
 
 class D1:
@@ -229,15 +241,24 @@ def main():
         print(json.dumps(counts, indent=1, sort_keys=True))
         return
     s = settings()
-    for k in ("CF_ACCOUNT_ID", "CF_D1_ID"):
-        if not s.get(k):
-            sys.exit(f"Missing {k}; set it in {CONF}")
     root = s["BACKUP_DIR"]
     for sub in ("daily", "monthly"):
         os.makedirs(os.path.join(root, sub), mode=0o700, exist_ok=True)
     os.chmod(root, 0o700)
     try:
-        d1 = D1(s["CF_ACCOUNT_ID"], s["CF_D1_ID"], read_token(s["CF_TOKEN_FILE"]))
+        token = read_token(s["CF_TOKEN_FILE"])
+        account, db = s.get("CF_ACCOUNT_ID"), s.get("CF_D1_ID")
+        if not account:
+            accounts = api_get("/accounts", token)
+            if len(accounts) != 1:
+                raise RuntimeError(f"The token sees {len(accounts)} accounts; set CF_ACCOUNT_ID in {CONF}")
+            account = accounts[0]["id"]
+        if not db:
+            found = [d for d in api_get(f"/accounts/{account}/d1/database?name={DB_NAME}", token) if d.get("name") == DB_NAME]
+            if len(found) != 1:
+                raise RuntimeError(f"Couldn't find the D1 database named {DB_NAME}; set CF_D1_ID in {CONF}")
+            db = found[0]["uuid"]
+        d1 = D1(account, db, token)
         sql_text, copied = dump(d1)
         restored = check(sql_text)
         live = {t: d1.query("SELECT COUNT(*) AS n FROM " + qi(t))[0]["n"] for t in copied if t not in SKIP_DATA}

@@ -16,7 +16,7 @@ Left out: the rows of `cardscout_images` (copies of official card pictures that 
 | Path | What |
 |---|---|
 | `~/bin/family-db-backup.py` | This script |
-| `~/.config/family-backup/env` | `CF_ACCOUNT_ID=` and `CF_D1_ID=` lines (mode 600) |
+| `~/.config/family-backup/env` | Optional settings (`CF_ACCOUNT_ID=`, `CF_D1_ID=`, `KEEP_DAYS=`, `KEEP_MONTHS=`). Without them the script finds the account from the token and the database by its name. |
 | `~/.config/family-backup/token` | The read-only API token, nothing else in the file (mode 600; the script refuses a token file others can read) |
 | `~/backups/family-site/daily/family-YYYY-MM-DD.sql.gz` | Nightly copies |
 | `~/backups/family-site/monthly/family-YYYY-MM.sql.gz` | Monthly copies |
