@@ -2,9 +2,11 @@
 
 This repo is the Harsh family website at https://nikhilharsh.com: a home page of small games for two young kids, plus an About page. Read this whole file before changing anything. It explains what lives where, how changes go live, where saved data is kept, and the rules the owner (Nikhil) has set.
 
-**This repo is public.** Never commit secrets, tokens, account IDs, email addresses, the kids' names, or links to private pages.
+**This repo is public, and must stay public** (the family area loads Doodle Studio straight from it). Never commit secrets, tokens, account IDs, email addresses, the kids' names, anyone's saves, or links to private pages. Nikhil wants the repo to hold what's needed to rebuild the site and nothing more.
 
 Last checked against the code and the live Cloudflare setup: 2026-12-05. If something here disagrees with the code or with Cloudflare, trust those and fix this file.
+
+To rebuild the whole setup on a fresh Cloudflare account (database, all three Workers, email, sign-in), follow [REBUILD.md](REBUILD.md).
 
 ## House rules
 
@@ -41,8 +43,8 @@ When you add a game: give it its own folder with an `index.html`, add a tile to 
 
 ### Related things that are not in this repo
 
-- **Paws & Keys** (typing game) at https://play.nikhilharsh.com. Its page lives in a separate repo, `paws-and-keys` (`index.html` on `main`). It is served by its own Worker, `pawsandkeys`, which was uploaded straight to Cloudflare (not built from any repo): it fetches that `index.html` from GitHub's raw file host and keeps a copy in the database's `assets` table, so a push to that repo's `main` reaches players within about a minute. The Worker also handles saves (`/api/cloud`), the online battle lobby (`/api/live`, a Durable Object) and the "ask for more time" email flow (`/api/timeask`). Don't change that Worker without Nikhil's yes; there is no copy of its code in a repo.
-- **Family area** at the family subdomain linked from the home page: a separate, private repo (`family-private`) and Worker behind Google sign-in (Cloudflare Access). It holds the art wall uploads, music and calendar. It is for adults and approved family accounts only and never part of the public games. Its repo has an old copy of this site's Worker under `server/family-site/`; that copy is out of date, and this repo is the real source.
+- **Paws & Keys** (typing game) at https://play.nikhilharsh.com. Its page lives in a separate repo, `paws-and-keys` (`index.html` on `main`). It is served by its own Worker, `pawsandkeys`, which was uploaded straight to Cloudflare (not built from any repo): it fetches that `index.html` from GitHub's raw file host and keeps a copy in the database's `assets` table, so a push to that repo's `main` reaches players within about a minute. The Worker also handles saves (`/api/cloud`), the online battle lobby (`/api/live`, a Durable Object) and the "ask for more time" email flow (`/api/timeask`). An exact copy of its code and settings is in `infra/pawsandkeys/` (private values left out). Don't change the live Worker without Nikhil's yes, and when it does change, update that copy.
+- **Family area** at the family subdomain linked from the home page: a separate, private repo (`family-private`) and Worker behind Google sign-in (Cloudflare Access). It holds the art wall uploads, music and calendar. It is for adults and approved family accounts only and never part of the public games. That repo keeps an exact copy of the family area's Worker code under `server/family-private/`. It also has an old copy of this site's Worker under `server/family-site/`; that one is out of date, and this repo is the real source.
 
 ## How it runs
 
@@ -63,7 +65,7 @@ When you add a game: give it its own folder with an `index.html`, add a tile to 
 | `GET /api/featured`, `GET /featured/{id}.jpg` | `index.js` | Art wall: only drawings a family member chose to feature |
 | `GET /status.json` | `index.js` | Health check |
 
-Each API module creates its own tables with `CREATE TABLE IF NOT EXISTS` on first use.
+Each API module creates its own tables with `CREATE TABLE IF NOT EXISTS` on first use. Every table in the database, from all three Workers, is in `infra/schema.sql`; add any new table there too.
 
 ## Database
 
@@ -83,7 +85,7 @@ One Cloudflare D1 database (named `pawsandkeys`, bound as `DB`) is **shared by a
 | `assets` | Paws & Keys | The served copy of its page |
 | `pk_timeasks` | Paws & Keys | "Ask for more time" requests (codes are stored only as hashes) |
 
-**Back-ups:** the nightly copy to GitHub is turned off (since Nov 25), so the database has no copy outside Cloudflare. Before any risky data change, export the affected rows first, and know that D1 Time Travel (point-in-time restore in the Cloudflare dashboard) is the only safety net. Ask Nikhil before any write that isn't a normal game save.
+**Back-ups:** the nightly copy to GitHub is turned off (since Nov 25), so the database has no copy outside Cloudflare. Before any risky data change, export the affected rows first (the export command is in REBUILD.md; never commit an export here), and know that D1 Time Travel (point-in-time restore in the Cloudflare dashboard) is the only safety net. Ask Nikhil before any write that isn't a normal game save.
 
 ## How saves work
 

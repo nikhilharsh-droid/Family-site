@@ -1,0 +1,25 @@
+// Settings for the Paws & Keys Worker (play.nikhilharsh.com), matching the live Worker as of 2026-12-05.
+// The live Worker was uploaded straight to Cloudflare, not deployed from here. Use this file only to rebuild it
+// from scratch, and never deploy over the live Worker without Nikhil's yes.
+// Fill in the <...> values first; they are left out of this public repo on purpose.
+{
+  "name": "pawsandkeys",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    // the shared family database (same one as family-site)
+    { "binding": "DB", "database_name": "pawsandkeys", "database_id": "<D1 database id>" }
+  ],
+  "durable_objects": {
+    // the Online Battle lobby (/api/live)
+    "bindings": [{ "name": "HUB", "class_name": "Hub" }]
+  },
+  // SQLite-backed, which the free plan needs. The live Worker's migration tag is v1.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  // "Ask for more time" emails. Each address must first be added and confirmed under Email Routing, Destination addresses.
+  "send_email": [
+    { "name": "PARENT_MAIL", "allowed_destination_addresses": ["<grown-up 1 email>", "<grown-up 2 email>"] }
+  ],
+  "vars": { "PARENT_TO": "<grown-up 1 email>,<grown-up 2 email>" },
+  "routes": [{ "pattern": "play.nikhilharsh.com", "custom_domain": true }]
+}

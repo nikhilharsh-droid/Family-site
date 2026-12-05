@@ -2,7 +2,7 @@
 
 The Harsh family home page at https://nikhilharsh.com: small games for the kids plus an About page. The typing game is at https://play.nikhilharsh.com (separate repo).
 
-**Working on this with an AI tool?** Start with [AGENTS.md](AGENTS.md): it has the site map, the database, how saves work, how to deploy and roll back, and the house rules.
+**Working on this with an AI tool?** Start with [AGENTS.md](AGENTS.md): it has the site map, the database, how saves work, how to deploy and roll back, and the house rules. [REBUILD.md](REBUILD.md) rebuilds everything on a fresh Cloudflare account.
 
 - **What's here:** each page is one self-contained file: `index.html` (home), `about/`, `chess/` (Chess Club), `draw/` (Doodle Studio), `hello-hatch/` (language game), `cards/` (Card Scout), `privacy.html`, `404.html`.
 - **How it runs:** `wrangler.jsonc` is the Cloudflare setup. Page files in this folder are served as they are; `worker/` handles the live parts (`/api/*` for Chess Club stats, Hello Hatch saves, Card Scout binders and the art wall, plus `/status.json`). Security headers are in `_headers` and in `worker/index.js`. Files listed in `.assetsignore` are not published; everything else is public.
