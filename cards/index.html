@@ -179,6 +179,13 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
 .badges button{aspect-ratio:1;border-radius:18px;border:3px solid transparent;padding:6px;background:rgba(255,255,255,.04)}
 .badges button.on{border-color:#fff;background:rgba(255,255,255,.12)}
 .badges button.on svg{transform:scale(1.08)}
+.give{display:grid;gap:10px}
+.give button{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:20px;background:var(--panel);border:2px solid transparent;text-align:left;width:100%}
+.give button:hover{border-color:var(--c,var(--aqua))}
+.give button.on{border-color:var(--c,var(--aqua));background:rgba(255,255,255,.12)}
+.give .mini{width:52px;height:52px;flex:none}
+.give b{font-family:var(--display);font-size:20px;font-weight:800;display:block}
+.give em{font-style:normal;color:var(--muted);font-size:14px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateX(-50%);z-index:60;padding:14px 22px;border-radius:999px;background:var(--marigold);color:#2A1B00;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
 .spin{width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:var(--aqua);animation:sp 0.8s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -1134,6 +1141,18 @@ function ownedImages(c) {
   }
   return im;
 }
+function drawGive() {
+  const p = me(), g = V.modal && V.modal.give, c = p && g && p.cards.find((x) => x.k === g.k);
+  if (!c) { V.modal = null; renderLayer(); return; }
+  const others = S.players.filter((x) => x.id !== p.id);
+  if (!g.to && others.length === 1) g.to = others[0].id;
+  const to = others.find((x) => x.id === g.to);
+  V.modal.html = `<h2>Move ${esc(c.n)} to…</h2>
+    <div class="give">${others.map((o) => `<button class="${o.id === g.to ? 'on' : ''}" data-act="giveTo" data-id="${esc(o.id)}" style="--c:${BADGES[o.badge][1]}" aria-pressed="${o.id === g.to}"><span class="mini" aria-hidden="true">${badgeArt(o.badge)}</span><span><b>${esc(o.name)}</b><em>${count(o)} card${count(o) === 1 ? '' : 's'} · about ${money(worth(o))}</em></span></button>`).join('')}</div>
+    ${c.q > 1 ? `<div class="row" style="align-items:center"><span style="font-weight:700">How many?</span><div class="step" aria-label="How many to move"><button data-act="giveQty" data-d="-1" aria-label="One less">−</button><span>${g.n}</span><button data-act="giveQty" data-d="1" aria-label="One more">+</button></div><span class="muted small">of ${c.q}</span></div>` : ''}
+    <div class="row"><button class="btn gold" data-act="giveYes" ${to ? '' : 'disabled'} style="flex:1">${to ? `Move to ${esc(to.name)}` : 'Pick a binder'}</button><button class="btn ghost sm" data-act="closeModal">Cancel</button></div>`;
+  renderLayer();
+}
 function renderLayer() {
   const sh = V.sheet;
   let html = '';
@@ -1155,7 +1174,8 @@ function renderLayer() {
             <button class="btn gold" data-act="add" ${sh.loading ? 'disabled' : ''} style="flex:1">⭐ Keep it</button></div>
             <button class="chip" data-act="closeSheet" style="justify-self:start">Not my card</button>`
           : `<div class="row"><div class="step" aria-label="How many"><button data-act="ownQty" data-d="-1" aria-label="One less">−</button><span>${sh.owned.q}</span><button data-act="ownQty" data-d="1" aria-label="One more">+</button></div>
-            <button class="btn danger sm" data-act="remove">Take out of binder</button></div>`}
+            <button class="btn danger sm" data-act="remove">Take out of binder</button></div>
+            ${S.players.length > 1 ? '<button class="btn ghost sm" data-act="give" style="justify-self:start">🔁 Move to another binder</button>' : ''}`}
       </div></div></div>`;
   }
   const m = V.modal;
@@ -1229,6 +1249,22 @@ document.addEventListener('click', async (e) => {
     const k = V.sheet.owned.k, n = V.sheet.card.name;
     V.modal = { html: `<h2>Take ${esc(n)} out?</h2><p class="muted" style="margin:0">It leaves ${esc(p.name)}'s binder. You can scan it again any time.</p><div class="row"><button class="btn danger" data-act="removeYes" data-k="${esc(k)}" style="flex:1">Take it out</button><button class="btn ghost sm" data-act="closeModal">Keep it</button></div>` };
     renderLayer();
+  }
+  else if (a === 'give') { V.modal = { give: { k: V.sheet.owned.k, to: '', n: 1 } }; drawGive(); }
+  else if (a === 'giveTo') { V.modal.give.to = t.dataset.id; drawGive(); }
+  else if (a === 'giveQty') { const g = V.modal.give, c = p.cards.find((x) => x.k === g.k); if (c) { g.n = Math.max(1, Math.min(c.q, g.n + +t.dataset.d)); drawGive(); } }
+  else if (a === 'giveYes') {
+    const g = V.modal.give, to = S.players.find((x) => x.id === g.to), c = p.cards.find((x) => x.k === g.k);
+    if (!to || !c || to === p) return;
+    const n = Math.max(1, Math.min(c.q, g.n));
+    // the card keeps everything it knows (kind, price, pictures); the other binder adds to a matching card if it has one
+    const same = to.cards.find((x) => x.id === c.id && (x.v || '') === (c.v || ''));
+    if (same) { same.q = Math.min(99, same.q + n); if (c.p != null && (!same.a || (c.a && c.a > same.a))) { same.p = c.p; same.a = c.a; } if (c.o) same.o = c.o; }
+    else to.cards.push(fixCard(Object.assign({}, c, { k: uid(), q: n, d: Date.now() })));
+    if (n >= c.q) p.cards = p.cards.filter((x) => x.k !== c.k); else c.q -= n;
+    save();
+    V.modal = null; V.sheet = null; render();
+    toast(`${n > 1 ? n + ' ' : ''}${c.n} moved to ${to.name}'s binder 🔁`);
   }
   else if (a === 'removeYes') { p.cards = p.cards.filter((x) => x.k !== t.dataset.k); save(); V.modal = null; V.sheet = null; render(); }
   else if (a === 'reprice') { if (!V.busy) reprice(p); }
