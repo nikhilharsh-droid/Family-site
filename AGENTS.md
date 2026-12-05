@@ -44,7 +44,7 @@ When you add a game: give it its own folder with an `index.html`, add a tile to 
 ### Related things that are not in this repo
 
 - **Paws & Keys** (typing game) at https://play.nikhilharsh.com. Its page lives in a separate repo, `paws-and-keys` (`index.html` on `main`). It is served by its own Worker, `pawsandkeys`, which was uploaded straight to Cloudflare (not built from any repo): it fetches that `index.html` from GitHub's raw file host and keeps a copy in the database's `assets` table, so a push to that repo's `main` reaches players within about a minute. The Worker also handles saves (`/api/cloud`), the online battle lobby (`/api/live`, a Durable Object) and the "ask for more time" email flow (`/api/timeask`). An exact copy of its code and settings is in `infra/pawsandkeys/` (private values left out). Don't change the live Worker without Nikhil's yes, and when it does change, update that copy.
-- **Family area** at the family subdomain linked from the home page: a separate, private repo (`family-private`) and Worker behind Google sign-in (Cloudflare Access). It holds the art wall uploads, music and calendar. It is for adults and approved family accounts only and never part of the public games. That repo keeps an exact copy of the family area's Worker code under `server/family-private/`. It also has an old copy of this site's Worker under `server/family-site/`; that one is out of date, and this repo is the real source.
+- **Family area** at the family subdomain linked from the home page: a separate, private repo (`family-private`) and Worker behind Google sign-in (Cloudflare Access). It holds the art wall uploads, music, calendar and Card League (a family card game scoreboard). It is for adults and approved family accounts only and never part of the public games. That repo keeps an exact copy of the family area's Worker code under `server/family-private/`. It also has an old copy of this site's Worker under `server/family-site/`; that one is out of date, and this repo is the real source.
 
 ## How it runs
 
@@ -80,6 +80,7 @@ One Cloudflare D1 database (named `pawsandkeys`, bound as `DB`) is **shared by a
 | `art` | family area | Drawings; this site only reads featured ones |
 | `music_songs`, `music_favs` | family area | Music search memory and favourites |
 | `meta` | family area | Backup status |
+| `tcg_games` | family area | Card League: family card game results (one row per game, removed games only marked) |
 | `players` | Paws & Keys | One row per typing game player (JSON save) |
 | `backups` | Paws & Keys | Recent copies of typing game saves, trimmed automatically |
 | `assets` | Paws & Keys | The served copy of its page |

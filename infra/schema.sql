@@ -19,6 +19,7 @@ CREATE INDEX IF NOT EXISTS art_by ON art(by_email, created);
 CREATE TABLE IF NOT EXISTS music_songs (id INTEGER PRIMARY KEY, name TEXT, artist TEXT, art TEXT, embed TEXT, seen INTEGER);
 CREATE TABLE IF NOT EXISTS music_favs (who TEXT NOT NULL, song_id INTEGER NOT NULL, name TEXT, artist TEXT, art TEXT, embed TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (who, song_id));
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS tcg_games (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER, by_email TEXT, kids TEXT NOT NULL, opp TEXT NOT NULL, result TEXT NOT NULL, kids_deck TEXT, kids_type TEXT, kids_mons TEXT, opp_deck TEXT, opp_type TEXT, opp_mons TEXT, note TEXT, deleted INTEGER);
 
 -- Paws & Keys (infra/pawsandkeys/worker.js)
 CREATE TABLE IF NOT EXISTS players (family TEXT NOT NULL, player_id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (family, player_id));
