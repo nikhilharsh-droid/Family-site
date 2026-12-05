@@ -93,6 +93,55 @@ def qi(name):
     return '"' + name.replace('"', '""') + '"'
 
 
+# D1 refuses any single SQL statement over 100,000 bytes. A long text or picture is
+# written as a short INSERT followed by UPDATEs that add it on piece by piece.
+MAX_STMT = 90_000
+PIECE = 60_000
+
+
+def text_pieces(lit):
+    """Splits a quoted SQL text literal ('...') into quoted pieces of at most PIECE bytes."""
+    raw = lit[1:-1].replace("''", "'")
+    pieces, cur, size = [], [], 0
+    for ch in raw:
+        b = len(ch.encode()) * (2 if ch == "'" else 1)
+        if size + b > PIECE:
+            pieces.append(cur)
+            cur, size = [], 0
+        cur.append(ch)
+        size += b
+    pieces.append(cur)
+    return ["'" + "".join(p).replace("'", "''") + "'" for p in pieces]
+
+
+def insert_sql(table, cols, pks, lits, rowid):
+    stmt = ("INSERT INTO " + qi(table) + " (" + ",".join(qi(c) for c in cols) + ") VALUES(" + ",".join(lits) + ");")
+    if len(stmt.encode()) <= MAX_STMT:
+        return [stmt]
+    keycols, keylits, first = list(cols), list(lits), list(lits)
+    if pks:
+        where = " AND ".join(qi(k) + " = " + lits[cols.index(k)] for k in pks)
+    else:
+        keycols, first = ["rowid"] + keycols, [str(rowid)] + first
+        where = "rowid = " + str(rowid)
+    later = []
+    for i, (c, lit) in enumerate(zip(cols, lits)):
+        if len(lit.encode()) <= PIECE // 2 or c in pks:
+            continue
+        j = i + (len(keycols) - len(cols))
+        if lit.startswith("X'"):
+            hexs = lit[2:-1]
+            first[j] = "X''"
+            for k in range(0, len(hexs), PIECE):
+                later.append(f"UPDATE {qi(table)} SET {qi(c)} = CAST({qi(c)} || X'{hexs[k:k + PIECE]}' AS BLOB) WHERE {where};")
+        else:
+            first[j] = "''"
+            for piece in text_pieces(lit):
+                later.append(f"UPDATE {qi(table)} SET {qi(c)} = {qi(c)} || {piece} WHERE {where};")
+    head = "INSERT INTO " + qi(table) + " (" + ",".join(qi(c) for c in keycols) + ") VALUES(" + ",".join(first) + ");"
+    return [head] + later
+
+
 def dump(d1):
     """Returns (sql_text, {table: rows_copied}) for the whole database."""
     objs = d1.query(
@@ -113,18 +162,20 @@ def dump(d1):
         if name in SKIP_DATA:
             counts[name] = 0
             continue
-        info = d1.query("SELECT name, type FROM pragma_table_info(?)", [name])
+        info = d1.query("SELECT name, pk FROM pragma_table_info(?)", [name])
         cols = [c["name"] for c in info]
-        blobby = any("BLOB" in (c.get("type") or "").upper() for c in info)
-        page = 2 if blobby else 300
-        values = " || ',' || ".join("quote(" + qi(c) + ")" for c in cols)
-        prefix = "INSERT INTO " + qi(name) + " (" + ",".join(qi(c) for c in cols) + ") VALUES("
-        sql = (f"SELECT rowid AS r, {values} AS v FROM {qi(name)} WHERE rowid > ? ORDER BY rowid LIMIT {page}")
+        pks = [c["name"] for c in sorted(info, key=lambda c: c["pk"]) if c["pk"]]
+        # Rows go into one response page each up to about 1.5 MB.
+        biggest = d1.query("SELECT max(" + " + ".join(
+            "coalesce(length(CAST(" + qi(c) + " AS BLOB)), 0)" for c in cols) + ") AS m FROM " + qi(name))[0]["m"] or 0
+        page = max(1, min(300, 1_500_000 // (2 * biggest + 50)))
+        picks = ", ".join(f"quote({qi(c)}) AS c{i}" for i, c in enumerate(cols))
+        sql = f"SELECT rowid AS r, {picks} FROM {qi(name)} WHERE rowid > ? ORDER BY rowid LIMIT {page}"
         last, n = -(2 ** 63), 0
         while True:
             rows = d1.query(sql, [last])
             for row in rows:
-                out.append(prefix + row["v"] + ");")
+                out.extend(insert_sql(name, cols, pks, [row[f"c{i}"] for i in range(len(cols))], row["r"]))
                 last = row["r"]
                 n += 1
             if len(rows) < page:
