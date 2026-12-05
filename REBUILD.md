@@ -20,7 +20,7 @@ All three Workers share one D1 database.
 1. Create it: `npx wrangler d1 create pawsandkeys`. Note the database id it prints.
 2. Create every table: `npx wrangler d1 execute pawsandkeys --remote --file infra/schema.sql`.
 3. Put the new id in `wrangler.jsonc` (this repo) and in `infra/pawsandkeys/wrangler.jsonc`.
-4. There is no backup (Nikhil's choice), so a rebuild starts with no players or saves. When moving to a new account while the old one still works, copy the data across as in Moving the data below.
+4. To bring players, saves and drawings back, load the newest copy from Nikhil's home server into the new database (see [infra/backup/README.md](infra/backup/README.md), Restoring). When moving to a new account while the old one still works, copy the data across as in Moving the data below.
 
 ## 2. The main site (`family-site` Worker)
 
@@ -49,7 +49,7 @@ Its pages and an exact copy of its Worker code (checked 2026-12-05) are in the p
 1. **Sign-in.** Cloudflare Zero Trust (free plan): add Google as an identity provider (needs a Google Cloud OAuth client). Create a self-hosted Access application for `family.nikhilharsh.com`, session length 720 hours, skip the identity provider picker and go straight to Google. Add one Allow policy, "Family members", that includes each allowed Google account by email.
 2. In the Worker code, change `TEAM` to your Zero Trust team address and `AUD` to the new application's audience tag. The Worker checks the sign-in token itself as a second lock.
 3. Deploy it as `family-private` with: D1 binding `DB` (the shared database); secret `GH_TOKEN`, a GitHub fine-grained token that can read contents of `family-private`; secret `ICS_URL`, the family Google Calendar's secret iCal address. Compatibility date `2026-11-01`. Custom domain `family.nikhilharsh.com`.
-4. No cron trigger: the code still contains a nightly backup job, but it is switched off on purpose (Nikhil doesn't want a backup). Leave it off.
+4. No cron trigger: the code still contains an old nightly backup job to GitHub, switched off on purpose. Leave it off; the home server's nightly copy (infra/backup/) replaced it.
 
 ## Moving the data
 
