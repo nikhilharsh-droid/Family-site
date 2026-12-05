@@ -16,7 +16,7 @@ Left out: the rows of `cardscout_images` (copies of official card pictures that 
 | Path | What |
 |---|---|
 | `~/bin/family-db-backup.py` | This script |
-| `~/.config/family-backup/env` | Optional settings (`CF_ACCOUNT_ID=`, `CF_D1_ID=`, `KEEP_DAYS=`, `KEEP_MONTHS=`). Without them the script finds the account from the token and the database by its name. |
+| `~/.config/family-backup/env` | `CF_ACCOUNT_ID=` and `CF_D1_ID=` (a token that can only read D1 can't look the account up), plus optional `KEEP_DAYS=` and `KEEP_MONTHS=` |
 | `~/.config/family-backup/token` | The read-only API token, nothing else in the file (mode 600; the script refuses a token file others can read) |
 | `~/backups/family-site/daily/family-YYYY-MM-DD.sql.gz` | Nightly copies |
 | `~/backups/family-site/monthly/family-YYYY-MM.sql.gz` | Monthly copies |
@@ -28,7 +28,7 @@ The job runs from the owner's crontab, so it needs no admin rights and opens no 
 30 3 * * * /usr/bin/python3 $HOME/bin/family-db-backup.py >/dev/null 2>&1
 ```
 
-(3:30 in the server's time zone.)
+(3:30 AM Eastern, the server's time zone. Set up and first run on 2026-12-05.)
 
 ## The token
 

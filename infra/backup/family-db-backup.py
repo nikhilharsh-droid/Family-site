@@ -10,8 +10,9 @@ Only Python 3's standard library is used. No secrets live in this file or in the
 copies it writes: the token is read from a file only its owner can read.
 
 Settings (environment, or ~/.config/family-backup/env as KEY=value lines):
-  CF_ACCOUNT_ID   Cloudflare account id (optional: found from the token)
-  CF_D1_ID        D1 database id (optional: found by the name pawsandkeys)
+  CF_ACCOUNT_ID   Cloudflare account id (needed with a D1-read-only token,
+                  which can't list accounts)
+  CF_D1_ID        D1 database id (if missing, looked up by the name pawsandkeys)
   CF_TOKEN_FILE   file holding a Cloudflare API token with only "D1 Read"
                   (default ~/.config/family-backup/token, must be mode 600)
   BACKUP_DIR      where copies go (default ~/backups/family-site)
