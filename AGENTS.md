@@ -85,7 +85,7 @@ One Cloudflare D1 database (named `pawsandkeys`, bound as `DB`) is **shared by a
 | `assets` | Paws & Keys | The served copy of its page |
 | `pk_timeasks` | Paws & Keys | "Ask for more time" requests (codes are stored only as hashes) |
 
-**Back-ups:** the nightly copy to GitHub is turned off (since Nov 25), so the database has no copy outside Cloudflare. Before any risky data change, export the affected rows first (the export command is in REBUILD.md; never commit an export here), and know that D1 Time Travel (point-in-time restore in the Cloudflare dashboard) is the only safety net. Ask Nikhil before any write that isn't a normal game save.
+**No backup, by Nikhil's choice.** The database has no copy outside Cloudflare, and that's intended: don't set up or suggest a backup. D1 Time Travel (point-in-time restore in the Cloudflare dashboard) is the only way to undo a bad write, so ask Nikhil before any write that isn't a normal game save.
 
 ## How saves work
 
