@@ -593,7 +593,8 @@ function imgTag(c, big, extra = '') {
    The picture is thrown away there and never saved. Off the family site, over its daily allowance or without internet,
    the reader in this browser (below) takes over. ?reader=old switches to the browser's reader on this computer
    (?reader=new switches back), to compare the two. */
-const AI_READ = SYNC ? SYNC + '/read' : null;
+// on the family site, and on its preview Worker (workers.dev) or a local run, which have the same /api/cards/read
+const AI_READ = SYNC || /\.workers\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? '/api/cards/read' : null;
 const oldReader = (() => {
   try {
     const q = new URLSearchParams(location.search).get('reader');
@@ -612,21 +613,45 @@ async function aiRead(card, wholePhoto) {
   c.getContext('2d').drawImage(card, 0, 0, c.width, c.height);
   const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8));
   if (!blob) return null;
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
   try {
     const res = await fetch(AI_READ, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob, signal: ctl.signal });
     if (!res.ok) { AI.rest = Date.now() + (res.status === 429 ? 30 * 60e3 : 60e3); return null; }
     const j = await res.json();
     const str = (v) => (typeof v === 'string' ? v.slice(0, 60) : '');
-    return { name: str(j.name), num: str(j.num), total: str(j.total), kind: str(j.kind), by: 'site' };
+    return { name: str(j.name), num: str(j.num), total: str(j.total), set: str(j.set), gold: str(j.gold), kind: str(j.kind), by: 'site' };
   } catch (e) { AI.rest = Date.now() + 30e3; return null; } finally { clearTimeout(t); }
 }
-// look up what the site's reader read; a basic Energy read as the wrong type still has the right number
-async function aiFind(r) {
-  let found = await findCards(r);
-  if (!found.cards.length && r.num && (r.kind === 'E' || /energy/i.test(r.name))) found = await findCards({ name: 'Energy', num: r.num, total: r.total });
-  if (!found.cards.length && r.num && r.total) found = await findCards({ num: r.num, total: r.total });
-  return found;
+// printed set code ("PAL", "SVI", "30C") -> that set on TCGdex: [{ id, name }]. Old cards print a symbol instead: [].
+const setCodes = {};
+function setsForCode(code) {
+  if (!/^[A-Z0-9]{2,5}$/.test(code || '')) return Promise.resolve([]);
+  return setCodes[code] || (setCodes[code] = getJSON(`${DEX}/sets?abbreviation.official=${encodeURIComponent(code)}`, 8000)
+    .then((l) => (Array.isArray(l) ? l : []).filter((x) => x && x.id).map((x) => ({ id: x.id, name: x.name }))).catch(() => []));
+}
+// look up what the site's reader read. The set code and number together pick one card even when the name was misread;
+// a basic Energy read as the wrong type still has the right number; the gold "08/30" finds a 30th Celebration Pikachu.
+async function aiFind(a) {
+  const tot = String(a.total || '').match(/\d+$/);
+  const r = { name: a.name, num: a.num, total: tot ? +tot[0] : undefined, kind: a.kind };
+  if (/^\d{1,2}\/30$/.test(a.gold || '')) r.stamp = a.gold.split('/')[0];
+  const [sets, first] = await Promise.all([setsForCode(a.set), findCards(r).catch(() => ({ cards: [], sure: false }))]);
+  let found = first;
+  if (!found.cards.length && r.num && (r.kind === 'E' || /energy/i.test(r.name))) found = await findCards({ name: 'Energy', num: r.num, total: r.total }).catch(() => found);
+  if (!sets.length || !r.num) {
+    if (!found.cards.length && r.num && r.total) found = await findCards({ num: r.num, total: r.total }).catch(() => found);
+    return found;
+  }
+  const inSet = (c) => c.set && sets.some((x) => x.id === c.set.id || fold(x.name) === fold(c.set.name) || String(c.id) === 'dex:' + x.id + '-' + c.number);
+  const hit = (c) => inSet(c) && numKey(c.number) === numKey(r.num);
+  let cards = found.cards;
+  if (!cards.some(hit)) { // the name was misread, or the number search went elsewhere: every card with that number, in that set
+    const byNum = await dexFind({ num: r.num, total: r.total }).catch(() => ({ cards: [] }));
+    cards = byNum.cards.filter(hit).concat(cards);
+  }
+  const hits = cards.filter(hit);
+  if (!hits.length) return found.cards.length ? found : { cards: [], sure: false };
+  return { cards: hits.concat(cards.filter((c) => !hit(c))), sure: hits.length === 1, near: hits.length === 1, more: found.more, step: ['set'] };
 }
 
 /* ---------- the card reader (runs in this browser) ---------- */

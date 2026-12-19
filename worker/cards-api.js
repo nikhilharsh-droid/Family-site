@@ -16,13 +16,17 @@ const IMG_MAX = { s: 400 * 1024, l: 1536 * 1024 };
 const PIC_URL = /^https:\/\/(images\.pokemontcg\.io\/[a-z0-9]{1,20}\/[A-Za-z0-9-]{1,12}(_hires)?\.png|assets\.tcgdex\.net\/en\/[a-z0-9.-]{1,20}\/[A-Za-z0-9.-]{1,20}\/[A-Za-z0-9.-]{1,16}\/(low|high)\.webp)$/;
 const CARD_ID = /^(dex:)?[A-Za-z0-9.-]{1,60}$/;
 const READ_SCHEMA = 'CREATE TABLE IF NOT EXISTS cardscout_reads ( day TEXT PRIMARY KEY, n INTEGER NOT NULL )';
-const READ_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct'; // about 23 of the 10,000 free daily neurons per card
-const READ_MAX = 300 * 1024;  // the page sends about 40 KB
+// The picture model. Chosen by testing on card photos (see AGENTS.md, Card reader). Neurons are Workers AI's unit:
+// the free plan includes 10,000 a day, shared by every Worker on the account.
+const READ_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+const READ_MAX = 300 * 1024;  // the page sends about 40-90 KB
 const READ_DAY_CAP = 300;     // card reads a day; after that the page uses its own reader until tomorrow (UTC)
 const READ_PROMPT = 'This is a photo of one Pokemon trading card. Read it and answer with JSON only, no other words: '
   + '{"name": the card name exactly as printed at the top (for a basic Energy that shows a symbol instead of a word, write the type, like "Fire Energy"), '
-  + '"number": the collector number printed at the bottom left before the slash, "total": the number after that slash (or null), '
-  + '"kind": "Pokemon" or "Trainer" or "Energy"}. If there is also a small count in a gold oval like 08/30, ignore it. '
+  + '"number": the collector number printed at the bottom (left or right corner) before the slash, "total": the number after that slash (or null), '
+  + '"set": the short set code printed in small letters near that number, like "SVI", "PAL" or "MEW" (or null if there is none), '
+  + '"gold": if there is a second, small count in a gold oval like 08/30 next to the number, that count, like "08/30" (else null), '
+  + '"kind": "Pokemon" or "Trainer" or "Energy"}. '
   + 'If there is no card in the photo, answer {"name": null}.';
 let ready = false;
 async function ensure(db) {
@@ -57,34 +61,45 @@ function b64(buf) {
   return btoa(s);
 }
 const clean = (v, max, re) => { const t = v == null ? '' : String(v).replace(/\s+/g, ' ').trim(); return t && t.length <= max && (!re || re.test(t)) ? t : ''; };
+// What the model said, as an object: Llama gives { response: object | text }, others { response: text } or
+// { choices: [{ message: { content } }] } (OpenAI shape). Text may wrap the JSON in words or a code fence.
+function modelJSON(out) {
+  let said = out && out.choices && out.choices[0] && out.choices[0].message ? out.choices[0].message.content : out && out.response;
+  if (said && typeof said === 'object') return said;
+  const m = String(said || '').match(/\{[\s\S]*\}/);
+  try { return m ? JSON.parse(m[0]) : null; } catch (e) { return null; }
+}
 async function handleRead(request, env) {
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   if (!env.AI) return json({ error: 'reader off' }, 503);
   const buf = await request.arrayBuffer();
   if (buf.byteLength < 500 || buf.byteLength > READ_MAX || picType(buf) !== 'image/jpeg') return json({ error: 'bad picture' }, 400);
+  await ensure(env.DB);
   const day = new Date().toISOString().slice(0, 10);
   const row = await env.DB.prepare('INSERT INTO cardscout_reads (day, n) VALUES (?1, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1 RETURNING n').bind(day).first();
   if (row && row.n > READ_DAY_CAP) return json({ error: 'resting until tomorrow' }, 429);
+  const model = env.READ_MODEL || READ_MODEL; // READ_MODEL in env is only set by the preview Worker, to compare models
+  const t0 = Date.now();
   let out;
   try {
-    out = await env.AI.run(READ_MODEL, {
+    out = await env.AI.run(model, {
       messages: [{ role: 'user', content: [{ type: 'text', text: READ_PROMPT }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64(buf) } }] }],
-      max_tokens: 150,
+      max_tokens: 160, temperature: 0,
     });
   } catch (e) {
     // 3036: the account's free daily allowance is used up (the page falls back to its own reader)
-    return json({ error: /3036|neuron|allowance|limit/i.test(String(e && e.message)) ? 'resting until tomorrow' : 'reader failed' }, /3036|neuron|allowance|limit/i.test(String(e && e.message)) ? 429 : 502);
+    const tired = /3036|neuron|allowance|daily|limit/i.test(String(e && e.message));
+    return json({ error: tired ? 'resting until tomorrow' : 'reader failed' }, tired ? 429 : 502);
   }
-  let said = out && out.choices && out.choices[0] && out.choices[0].message ? out.choices[0].message.content : out && out.response;
-  if (said && typeof said === 'object') said = JSON.stringify(said);
-  let got = null;
-  const m = String(said || '').match(/\{[\s\S]*\}/);
-  try { got = m ? JSON.parse(m[0]) : null; } catch (e) { got = null; }
-  if (!got || typeof got !== 'object') return json({ name: '', num: '', total: '', kind: '' });
-  const kind = /trainer/i.test(got.kind) ? 'T' : /energy/i.test(got.kind) ? 'E' : got.name ? 'P' : '';
-  let num = clean(got.number, 12, /^[A-Za-z]{0,4} ?\d{1,4}[A-Za-z]?(\/\d{1,4})?$/).replace(' ', ''), total = clean(got.total, 6, /^[A-Za-z]{0,4}\d{1,4}$/);
+  const ms = Date.now() - t0, usage = (out && out.usage) || null;
+  const got = modelJSON(out);
+  if (!got || typeof got !== 'object') return json({ name: '', num: '', total: '', set: '', gold: '', kind: '', ms, usage });
+  const kind = /trainer|supporter|item|stadium|tool/i.test(got.kind) ? 'T' : /energy/i.test(got.kind) ? 'E' : got.name ? 'P' : '';
+  let num = clean(got.number, 12, /^[A-Za-z]{0,4} ?\d{1,4}[A-Za-z]?(\/[A-Za-z]{0,4}\d{1,4})?$/).replace(' ', ''), total = clean(got.total, 8, /^[A-Za-z]{0,4}\d{1,4}$/);
   if (/\//.test(num)) { const [a, b] = num.split('/'); num = a; total = total || b; } // "025/165" put in one field
-  return json({ name: clean(got.name, 60, /^[^<>{}\\]+$/), num, total, kind });
+  const gold = clean(got.gold, 8, /^\d{1,2} ?\/ ?\d{1,2}$/).replace(/ /g, '');
+  const set = clean(got.set, 6, /^[A-Za-z0-9]{2,5}$/).toUpperCase();
+  return json({ name: clean(got.name, 60, /^[^<>{}\\]+$/), num, total, set, gold, kind, ms, usage });
 }
 async function handlePics(request, env, path) {
   const db = env.DB;
@@ -130,7 +145,6 @@ export async function handleCards(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (path !== '/api/cards' && !path.startsWith('/api/cards/')) return null;
-  await ensure(env.DB);
 
   // Backup route for card lookups: the page asks the two public card databases itself, and only
   // comes here if the browser couldn't reach them. Only these two read-only addresses are passed on.
