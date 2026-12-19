@@ -1,7 +1,8 @@
 // Card Scout saves: one row per collector, shared by every computer in the house. No sign-in.
 // The page sends each collector's whole binder; the newer copy (by updated_at, ms) wins.
 // Its own table in the shared database; nothing else in the database is touched.
-// Card photos are never sent here: the card reader runs in the browser.
+// Card reader: the page sends one small picture of the card; a picture model on Cloudflare (Workers AI) reads its
+// name and number, and the picture is thrown away. It is never saved. A daily cap keeps it inside the free allowance.
 // Saved card pictures: a copy of each kept card's official picture, fetched here from the two card
 // picture servers (never a camera picture), so binders still show pictures when those servers are down.
 const SCHEMA = 'CREATE TABLE IF NOT EXISTS cardscout_players ( id TEXT PRIMARY KEY, data TEXT, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0 )';
@@ -14,11 +15,21 @@ const IMG_MAX = { s: 400 * 1024, l: 1536 * 1024 };
 // only the two card picture servers, and only card picture addresses on them
 const PIC_URL = /^https:\/\/(images\.pokemontcg\.io\/[a-z0-9]{1,20}\/[A-Za-z0-9-]{1,12}(_hires)?\.png|assets\.tcgdex\.net\/en\/[a-z0-9.-]{1,20}\/[A-Za-z0-9.-]{1,20}\/[A-Za-z0-9.-]{1,16}\/(low|high)\.webp)$/;
 const CARD_ID = /^(dex:)?[A-Za-z0-9.-]{1,60}$/;
+const READ_SCHEMA = 'CREATE TABLE IF NOT EXISTS cardscout_reads ( day TEXT PRIMARY KEY, n INTEGER NOT NULL )';
+const READ_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct'; // about 23 of the 10,000 free daily neurons per card
+const READ_MAX = 300 * 1024;  // the page sends about 40 KB
+const READ_DAY_CAP = 300;     // card reads a day; after that the page uses its own reader until tomorrow (UTC)
+const READ_PROMPT = 'This is a photo of one Pokemon trading card. Read it and answer with JSON only, no other words: '
+  + '{"name": the card name exactly as printed at the top (for a basic Energy that shows a symbol instead of a word, write the type, like "Fire Energy"), '
+  + '"number": the collector number printed at the bottom left before the slash, "total": the number after that slash (or null), '
+  + '"kind": "Pokemon" or "Trainer" or "Energy"}. If there is also a small count in a gold oval like 08/30, ignore it. '
+  + 'If there is no card in the photo, answer {"name": null}.';
 let ready = false;
 async function ensure(db) {
   if (ready) return;
   await db.prepare(SCHEMA).run();
   await db.prepare(IMG_SCHEMA).run();
+  await db.prepare(READ_SCHEMA).run();
   ready = true;
 }
 function picType(buf) {
@@ -39,6 +50,41 @@ async function fetchPic(urls, max) {
     } catch (e) { /* try the other server */ }
   }
   return null;
+}
+function b64(buf) {
+  const b = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const clean = (v, max, re) => { const t = v == null ? '' : String(v).replace(/\s+/g, ' ').trim(); return t && t.length <= max && (!re || re.test(t)) ? t : ''; };
+async function handleRead(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  if (!env.AI) return json({ error: 'reader off' }, 503);
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength < 500 || buf.byteLength > READ_MAX || picType(buf) !== 'image/jpeg') return json({ error: 'bad picture' }, 400);
+  const day = new Date().toISOString().slice(0, 10);
+  const row = await env.DB.prepare('INSERT INTO cardscout_reads (day, n) VALUES (?1, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1 RETURNING n').bind(day).first();
+  if (row && row.n > READ_DAY_CAP) return json({ error: 'resting until tomorrow' }, 429);
+  let out;
+  try {
+    out = await env.AI.run(READ_MODEL, {
+      messages: [{ role: 'user', content: [{ type: 'text', text: READ_PROMPT }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64(buf) } }] }],
+      max_tokens: 150,
+    });
+  } catch (e) {
+    // 3036: the account's free daily allowance is used up (the page falls back to its own reader)
+    return json({ error: /3036|neuron|allowance|limit/i.test(String(e && e.message)) ? 'resting until tomorrow' : 'reader failed' }, /3036|neuron|allowance|limit/i.test(String(e && e.message)) ? 429 : 502);
+  }
+  let said = out && out.choices && out.choices[0] && out.choices[0].message ? out.choices[0].message.content : out && out.response;
+  if (said && typeof said === 'object') said = JSON.stringify(said);
+  let got = null;
+  const m = String(said || '').match(/\{[\s\S]*\}/);
+  try { got = m ? JSON.parse(m[0]) : null; } catch (e) { got = null; }
+  if (!got || typeof got !== 'object') return json({ name: '', num: '', total: '', kind: '' });
+  const kind = /trainer/i.test(got.kind) ? 'T' : /energy/i.test(got.kind) ? 'E' : got.name ? 'P' : '';
+  let num = clean(got.number, 12, /^[A-Za-z]{0,4} ?\d{1,4}[A-Za-z]?(\/\d{1,4})?$/).replace(' ', ''), total = clean(got.total, 6, /^[A-Za-z]{0,4}\d{1,4}$/);
+  if (/\//.test(num)) { const [a, b] = num.split('/'); num = a; total = total || b; } // "025/165" put in one field
+  return json({ name: clean(got.name, 60, /^[^<>{}\\]+$/), num, total, kind });
 }
 async function handlePics(request, env, path) {
   const db = env.DB;
@@ -97,6 +143,7 @@ export async function handleCards(request, env) {
   }
 
   if (path === '/api/cards/img' || path.startsWith('/api/cards/img/')) return handlePics(request, env, path);
+  if (path === '/api/cards/read') return handleRead(request, env);
 
   if (path === '/api/cards') {
     if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);

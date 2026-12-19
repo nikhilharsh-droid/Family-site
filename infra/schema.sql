@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS chess_games ( id INTEGER PRIMARY KEY AUTOINCREMENT, w
 CREATE TABLE IF NOT EXISTS hellohatch_players ( id TEXT PRIMARY KEY, data TEXT, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0 );
 CREATE TABLE IF NOT EXISTS cardscout_players ( id TEXT PRIMARY KEY, data TEXT, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0 );
 CREATE TABLE IF NOT EXISTS cardscout_images ( id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, bytes INTEGER NOT NULL, updated_at INTEGER NOT NULL );
+-- Card Scout card reader: how many cards were read each day (UTC), for the daily cap. No pictures.
+CREATE TABLE IF NOT EXISTS cardscout_reads ( day TEXT PRIMARY KEY, n INTEGER NOT NULL );
 
 -- Family area (private repo family-private): art wall, music, backup status
 CREATE TABLE IF NOT EXISTS art (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, by_email TEXT NOT NULL, artist TEXT NOT NULL, title TEXT, full BLOB NOT NULL, thumb BLOB NOT NULL, w INTEGER, h INTEGER, deleted INTEGER, featured INTEGER, featured_at INTEGER);

@@ -16,6 +16,8 @@
     // shared database: Chess Club stats, the family art wall and backups (same one as today)
     { "binding": "DB", "database_name": "pawsandkeys", "database_id": "9b47f2d0-68d0-4835-bcd3-534bfbb0298c" }
   ],
+  // Card Scout's card reader (a picture model on Workers AI, kept inside the free daily allowance)
+  "ai": { "binding": "AI" },
   "routes": [
     { "pattern": "nikhilharsh.com", "custom_domain": true },
     { "pattern": "www.nikhilharsh.com", "custom_domain": true }

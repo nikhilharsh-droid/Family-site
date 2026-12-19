@@ -207,7 +207,7 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
     <button class="chip" id="whoChip" hidden></button>
   </div>
   <main id="app" aria-live="polite"></main>
-  <p class="foot">Card details and pictures: <a href="https://tcgdex.dev" rel="noopener">TCGdex</a> and the <a href="https://pokemontcg.io" rel="noopener">Pokémon TCG API</a>. Prices: TCGplayer market prices via TCGdex, so every value is an estimate.<br>The camera picture stays on this device. Pokémon and the card art belong to their owners; this is a family project and isn't connected to them.</p>
+  <p class="foot">Card details and pictures: <a href="https://tcgdex.dev" rel="noopener">TCGdex</a> and the <a href="https://pokemontcg.io" rel="noopener">Pokémon TCG API</a>. Prices: TCGplayer market prices via TCGdex, so every value is an estimate.<br>The card reader sends one picture of the card to this site to be read, then throws it away; it is never saved. Pokémon and the card art belong to their owners; this is a family project and isn't connected to them.</p>
 </div>
 <div id="layer"></div>
 <script src="names.js"></script>
@@ -586,6 +586,47 @@ function picsOf(c, big) {
 function imgTag(c, big, extra = '') {
   const [first, ...rest] = picsOf(c, big);
   return first ? `<img src="${esc(first)}"${rest.length ? ` data-alt="${esc(rest.join(' '))}"` : ''} ${extra}>` : `<span class="ph">${esc(c.name)}</span>`;
+}
+
+/* ---------- the card reader on the family site ----------
+   One small picture of the card goes to a picture model on Cloudflare (Workers AI), which reads its name and number.
+   The picture is thrown away there and never saved. Off the family site, over its daily allowance or without internet,
+   the reader in this browser (below) takes over. ?reader=old switches to the browser's reader on this computer
+   (?reader=new switches back), to compare the two. */
+const AI_READ = SYNC ? SYNC + '/read' : null;
+const oldReader = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('reader');
+    if (q === 'old') localStorage.setItem('cardscout.reader', 'old'); else if (q) localStorage.removeItem('cardscout.reader');
+    return localStorage.getItem('cardscout.reader') === 'old';
+  } catch (e) { return false; }
+})();
+const AI = { rest: 0, last: 0, used: 0 };
+async function aiRead(card, wholePhoto) {
+  if (!AI_READ || oldReader || Date.now() < AI.rest || AI.used >= 80) return null; // at most 80 reads a visit
+  const wait = AI.last + 2000 - Date.now(); // and one every 2 seconds
+  if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+  AI.last = Date.now(); AI.used++;
+  const k = Math.min(1, (wholePhoto ? 1000 : 640) / Math.max(card.width, card.height));
+  const c = document.createElement('canvas'); c.width = Math.round(card.width * k); c.height = Math.round(card.height * k);
+  c.getContext('2d').drawImage(card, 0, 0, c.width, c.height);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8));
+  if (!blob) return null;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const res = await fetch(AI_READ, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob, signal: ctl.signal });
+    if (!res.ok) { AI.rest = Date.now() + (res.status === 429 ? 30 * 60e3 : 60e3); return null; }
+    const j = await res.json();
+    const str = (v) => (typeof v === 'string' ? v.slice(0, 60) : '');
+    return { name: str(j.name), num: str(j.num), total: str(j.total), kind: str(j.kind), by: 'site' };
+  } catch (e) { AI.rest = Date.now() + 30e3; return null; } finally { clearTimeout(t); }
+}
+// look up what the site's reader read; a basic Energy read as the wrong type still has the right number
+async function aiFind(r) {
+  let found = await findCards(r);
+  if (!found.cards.length && r.num && (r.kind === 'E' || /energy/i.test(r.name))) found = await findCards({ name: 'Energy', num: r.num, total: r.total });
+  if (!found.cards.length && r.num && r.total) found = await findCards({ num: r.num, total: r.total });
+  return found;
 }
 
 /* ---------- the card reader (runs in this browser) ---------- */
@@ -1006,7 +1047,7 @@ function grabCard() {
   g.drawImage(vid, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c;
 }
-/* Auto snap: a few times a second, look at a tiny grey copy of the box (on this device, nothing is sent).
+/* Auto snap: a few times a second, look at a tiny grey copy of the box (on this device, nothing is sent for this).
    When the picture has held still for a moment, read it. A card read twice and not found waits until the
    picture changes, so an empty box doesn't keep the reader busy. The Snap button still works any time. */
 let autoT = null;
@@ -1059,6 +1100,21 @@ async function identify(card, wholePhoto, auto) {
   const setSay = (t) => { if (say) say.textContent = t; };
   V.busy = 'reading'; if (cam) cam.classList.add('busy'); if (btn) btn.disabled = true;
   try {
+    // the card reader on the family site first; the reader on this device if it can't help
+    if (AI_READ && !oldReader) {
+      setSay(auto ? 'Looking at your card…' : 'Reading your card…');
+      const a = await aiRead(card, wholePhoto);
+      if (DEBUG) console.log('ai read', JSON.stringify(a));
+      if (a && (a.name || a.num)) {
+        setSay(`Looking up ${a.name || 'your card'}${a.num ? ' #' + a.num : ''}…`);
+        const found = await aiFind(a);
+        if (found.cards.length) { await showFound(found, a, card); return; }
+        if (auto) { setSay(`I read "${a.name || ''}${a.num ? ' ' + a.num + (a.total ? '/' + a.total : '') : ''}" but found no card. Hold it closer, or type the name.`); return; }
+      } else if (a && auto) {
+        setSay('Hold your card inside the box and keep it still. I\'ll take the picture by myself.');
+        return;
+      }
+    }
     await getReader(setSay);
     setSay(auto ? 'Looking at your card…' : 'Reading your card…');
     let r = await readCard(card, wholePhoto, !!auto);
@@ -1086,19 +1142,22 @@ async function identify(card, wholePhoto, auto) {
     setSay(`Looking up ${r.name || 'your card'}${r.num ? ' #' + r.num : ''}…`);
     const found = await findCards(r);
     if (!found.cards.length) { setSay(`I read "${r.name || ''} ${r.num ? r.num + '/' + r.total : ''}" but found no card. Try again or type the name.`); return; }
-    let cards = found.cards;
-    if (!found.sure) cards = await rankByLook(card, cards);
-    stopCamera();
-    V.results = { cards, read: r, sure: found.sure && (cards.length === 1 || found.near), more: found.more, step: found.step };
-    V.screen = 'type';
-    V.q = { name: r.name || '', num: r.num || '' };
-    render();
-    if (V.results.sure) openCard(cards[0], 'add');
+    await showFound(found, r, card);
   } catch (e) {
     setSay(navigator.onLine === false ? 'No internet right now. Try again in a minute.' : 'Something went wrong. Try again, or type the name.');
   } finally {
     V.busy = ''; if (cam) cam.classList.remove('busy'); const b = $('#snapBtn'); if (b && stream) b.disabled = false;
   }
+}
+async function showFound(found, r, card) {
+  let cards = found.cards;
+  if (!found.sure) cards = await rankByLook(card, cards);
+  stopCamera();
+  V.results = { cards, read: r, sure: found.sure && (cards.length === 1 || found.near), more: found.more, step: found.step };
+  V.screen = 'type';
+  V.q = { name: r.name || '', num: r.num || '' };
+  render();
+  if (V.results.sure) openCard(cards[0], 'add');
 }
 async function fromPhoto(file) {
   if (!file) return;
