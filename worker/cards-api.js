@@ -16,18 +16,22 @@ const IMG_MAX = { s: 400 * 1024, l: 1536 * 1024 };
 const PIC_URL = /^https:\/\/(images\.pokemontcg\.io\/[a-z0-9]{1,20}\/[A-Za-z0-9-]{1,12}(_hires)?\.png|assets\.tcgdex\.net\/en\/[a-z0-9.-]{1,20}\/[A-Za-z0-9.-]{1,20}\/[A-Za-z0-9.-]{1,16}\/(low|high)\.webp)$/;
 const CARD_ID = /^(dex:)?[A-Za-z0-9.-]{1,60}$/;
 const READ_SCHEMA = 'CREATE TABLE IF NOT EXISTS cardscout_reads ( day TEXT PRIMARY KEY, n INTEGER NOT NULL )';
-// The picture model. Chosen by testing on card photos (see AGENTS.md, Card reader). Neurons are Workers AI's unit:
-// the free plan includes 10,000 a day, shared by every Worker on the account.
-const READ_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+// The picture model, chosen by testing on card photos (AGENTS.md, Card reader): Gemma 4 read name, number and set size
+// right on 39 of 39 clear photos at about 5.5 neurons a card (Llama 4 Scout: 44). Neurons are Workers AI's unit: the free
+// plan gives the account 10,000 a day, and the typing game's voice (paws-voice) already uses about 8,000-9,000 of them.
+const READ_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const READ_MAX = 300 * 1024;  // the page sends about 40-90 KB
-const READ_DAY_CAP = 300;     // card reads a day; after that the page uses its own reader until tomorrow (UTC)
-const READ_PROMPT = 'This is a photo of one Pokemon trading card. Read it and answer with JSON only, no other words: '
-  + '{"name": the card name exactly as printed at the top (for a basic Energy that shows a symbol instead of a word, write the type, like "Fire Energy"), '
-  + '"number": the collector number printed at the bottom (left or right corner) before the slash, "total": the number after that slash (or null), '
+const READ_DAY_CAP = 150;     // card reads a day (about 800 neurons); after that the page uses its own reader until tomorrow (UTC)
+// The camera picture is the whole card with an enlarged copy of its bottom strip below it (cards/index.html, readerPicture).
+const READ_PROMPT = 'This picture shows one Pokemon trading card. There may be an enlarged copy of the strip along the card\'s bottom edge below it, after a white gap: '
+  + 'if so, read the collector number, set code and any gold count from that enlarged strip. Answer with JSON only, no other words: '
+  + '{"name": the card name exactly as printed at the top of the card (for a basic Energy that shows a symbol instead of a word, write the type, like "Fire Energy"), '
+  + '"number": the collector number before the slash, "total": the number after that slash (or null), '
   + '"set": the short set code printed in small letters near that number, like "SVI", "PAL" or "MEW" (or null if there is none), '
-  + '"gold": if there is a second, small count in a gold oval like 08/30 next to the number, that count, like "08/30" (else null), '
-  + '"kind": "Pokemon" or "Trainer" or "Energy"}. '
-  + 'If there is no card in the photo, answer {"name": null}.';
+  + '"gold": if there is a second count in a gold oval like 08/30 next to the number, that count, like "08/30" (else null), '
+  + '"kind": "Pokemon" or "Trainer" or "Energy"}. If there is no card in the picture, answer {"name": null}.';
+// per-model settings: these two think before answering unless told not to, which costs time and neurons
+const READ_OPTS = { '@cf/google/gemma-4-26b-a4b-it': { chat_template_kwargs: { enable_thinking: false } }, '@cf/qwen/qwen3.8-27b': { chat_template_kwargs: { enable_thinking: false } } };
 let ready = false;
 async function ensure(db) {
   if (ready) return;
@@ -64,7 +68,7 @@ const clean = (v, max, re) => { const t = v == null ? '' : String(v).replace(/\s
 // What the model said, as an object: Llama gives { response: object | text }, others { response: text } or
 // { choices: [{ message: { content } }] } (OpenAI shape). Text may wrap the JSON in words or a code fence.
 function modelJSON(out) {
-  let said = out && out.choices && out.choices[0] && out.choices[0].message ? out.choices[0].message.content : out && out.response;
+  let said = out && out.choices && out.choices[0] && out.choices[0].message ? out.choices[0].message.content : out && (out.response || out.answer);
   if (said && typeof said === 'object') return said;
   const m = String(said || '').match(/\{[\s\S]*\}/);
   try { return m ? JSON.parse(m[0]) : null; } catch (e) { return null; }
@@ -81,10 +85,13 @@ async function handleRead(request, env) {
   const t0 = Date.now();
   let out;
   try {
-    out = await env.AI.run(model, {
-      messages: [{ role: 'user', content: [{ type: 'text', text: READ_PROMPT }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64(buf) } }] }],
-      max_tokens: 160, temperature: 0,
-    });
+    const img = 'data:image/jpeg;base64,' + b64(buf);
+    out = /moondream/.test(model)
+      ? await env.AI.run(model, { task: 'query', image: img, question: READ_PROMPT, reasoning: false, max_tokens: 160, temperature: 0 })
+      : await env.AI.run(model, Object.assign({
+        messages: [{ role: 'user', content: [{ type: 'text', text: READ_PROMPT }, { type: 'image_url', image_url: { url: img } }] }],
+        max_tokens: 160, temperature: 0,
+      }, READ_OPTS[model]));
   } catch (e) {
     // 3036: the account's free daily allowance is used up (the page falls back to its own reader)
     const tired = /3036|neuron|allowance|daily|limit/i.test(String(e && e.message));

@@ -603,14 +603,33 @@ const oldReader = (() => {
   } catch (e) { return false; }
 })();
 const AI = { rest: 0, last: 0, used: 0 };
+/* What the site's reader is sent. The number, set size and set code are printed tiny along the card's bottom edge, too
+   small to read in a small picture of the whole card. So a camera picture is the whole card, small (enough for its name),
+   with that bottom strip below it, cut from the full-size picture and enlarged: number reading went from 59 to 65 of 78
+   test photos, for the same cost. A chosen photo may have the card anywhere in it, so it goes as it is, smaller. */
+function readerPicture(card, wholePhoto) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  if (wholePhoto) {
+    const k = Math.min(1, 1000 / Math.max(card.width, card.height));
+    c.width = Math.round(card.width * k); c.height = Math.round(card.height * k);
+    g.drawImage(card, 0, 0, c.width, c.height);
+    return c;
+  }
+  const CW = 384, SW = 768, GAP = 12, sh = Math.round(card.height * 0.22);
+  const ch = Math.round(card.height * CW / card.width), sh2 = Math.round(sh * SW / card.width);
+  c.width = SW; c.height = ch + GAP + sh2;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(card, (SW - CW) / 2, 0, CW, ch);
+  g.drawImage(card, 0, card.height - sh, card.width, sh, 0, ch + GAP, SW, sh2);
+  return c;
+}
 async function aiRead(card, wholePhoto) {
   if (!AI_READ || oldReader || Date.now() < AI.rest || AI.used >= 80) return null; // at most 80 reads a visit
   const wait = AI.last + 2000 - Date.now(); // and one every 2 seconds
   if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
   AI.last = Date.now(); AI.used++;
-  const k = Math.min(1, (wholePhoto ? 1000 : 640) / Math.max(card.width, card.height));
-  const c = document.createElement('canvas'); c.width = Math.round(card.width * k); c.height = Math.round(card.height * k);
-  c.getContext('2d').drawImage(card, 0, 0, c.width, c.height);
+  const c = readerPicture(card, wholePhoto);
   const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8));
   if (!blob) return null;
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
@@ -643,7 +662,9 @@ async function aiFind(a) {
     return found;
   }
   const inSet = (c) => c.set && sets.some((x) => x.id === c.set.id || fold(x.name) === fold(c.set.name) || String(c.id) === 'dex:' + x.id + '-' + c.number);
-  const hit = (c) => inSet(c) && numKey(c.number) === numKey(r.num);
+  // the model sometimes makes up a set code, so a card from it counts only if its name agrees with the name read
+  const named = (c) => !r.name || fold(c.name).includes(fold(r.name).replace(/energy$/, '')) || fold(r.name).includes(fold(c.name));
+  const hit = (c) => inSet(c) && numKey(c.number) === numKey(r.num) && named(c);
   let cards = found.cards;
   if (!cards.some(hit)) { // the name was misread, or the number search went elsewhere: every card with that number, in that set
     const byNum = await dexFind({ num: r.num, total: r.total }).catch(() => ({ cards: [] }));
