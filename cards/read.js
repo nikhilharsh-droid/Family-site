@@ -45,9 +45,13 @@
       out.push({ num: String(n), total: tot, at: m.index, raw: m[0] });
     }
     if (!out.length) return null;
-    // the collector number is printed near the bottom: prefer the last match
+    // the collector number is printed near the bottom: prefer the last line with a number on it.
+    // On that line, the first one: some cards print a second count after it ("030/128 ⚡08/30").
     out.sort((x, y) => y.at - x.at);
-    return out[0];
+    const last = out[0];
+    const same = out.filter((o) => !/\n/.test(t.slice(Math.min(o.at, last.at), Math.max(o.at, last.at))));
+    same.sort((x, y) => x.at - y.at);
+    return same.length > 1 ? Object.assign({}, same[0], { also: same.slice(1) }) : same[0];
   }
 
   // words: [{ text, h }] (h = letter height in pixels; the name is the biggest text at the top)

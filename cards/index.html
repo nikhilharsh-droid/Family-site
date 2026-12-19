@@ -446,7 +446,7 @@ async function ptcgFind({ name, num, total, page = 1 }) {
   return { cards: [], sure: false, more: false };
 }
 // search on TCGdex, shaped like the Pokémon TCG API's cards
-async function dexFind({ name, num, total, page = 1 }) {
+async function dexFind({ name, num, total, stamp, page = 1 }) {
   const [sets] = await Promise.all([getDexSets(), getPtcgSets()]);
   const byId = Object.fromEntries(sets.map((s, i) => [s.id, Object.assign({ i }, s)]));
   const q = name ? `name=${encodeURIComponent(name)}` : '';
@@ -469,6 +469,15 @@ async function dexFind({ name, num, total, page = 1 }) {
   }
   const exact = (c) => total && c.set.printedTotal === total, near = (c) => total && ScoutRead.lev(String(total), String(c.set.printedTotal)) <= 1;
   cards.sort((a, b) => (exact(b) - exact(a)) || (near(b) - near(a)) || (b._i - a._i));
+  // 30th Celebration's 30 Pikachus also print a gold "08/30" beside the real number (030/128): Pikachu n of 30 is card 22 + n.
+  // Typed or read on its own, or read next to a set number that doesn't agree with it, it still finds the right Pikachu.
+  const pn = +numKey(total === 30 ? num : stamp);
+  if (name && fold(name) === 'pikachu' && pn >= 1 && pn <= 30 && page === 1 && byId['30th']) {
+    const id = String(22 + pn).padStart(3, '0');
+    const got = shape(await getJSON(`${DEX}/cards?name=Pikachu&localId=${id}`).catch(() => []), false)
+      .filter((c) => c.id === 'dex:30th-' + id);
+    if (got.length && !(cards[0] && cards[0].id === got[0].id)) { cards = got.concat(cards.filter((c) => c.id !== got[0].id)); misread = true; }
+  }
   const one = (f) => cards.filter(f).length === 1;
   const sure = !misread && !!(want && total) && (one(exact) || (!cards.some(exact) && one(near)));
   const start = (page - 1) * 48;
@@ -649,7 +658,7 @@ function bestVote(votes) {
 async function readCard(card, wholePhoto, quick) {
   const w = await getReader();
   const NAMES = window.SCOUT_NAMES || [], OTHER = window.SCOUT_OTHER || [];
-  let name = null, num = null, top = [];
+  let name = null, num = null, top = [], stamp = '';
   if (wholePhoto === true) {
     // most photos have the card in the middle: read it as if it were inside the box first
     const k = Math.min(card.width / 0.716, card.height) * 0.92;
@@ -683,16 +692,19 @@ async function readCard(card, wholePhoto, quick) {
     }
     // several looks at the bottom strip; the number most of them agree on wins
     const tries = [[0, 0.86, 0.55, 0.13, 180, '11'], [0.1, 0.9, 0.4, 0.07, 150, '6'], [0, 0.86, 0.55, 0.13, 120, '6'], [0.45, 0.86, 0.55, 0.13, 180, '6'], [0, 0.84, 1, 0.16, 260, '11']];
-    const votes = [];
+    const votes = [], stamps = [];
     for (const [x, y, ww, hh, h, psm] of tries) {
       const d = await ocr(w, band(card, x, y, ww, hh, h, false), psm);
       const n = ScoutRead.parseNumber(d.text) || ScoutRead.parseNumber(d.text, true);
+      if (DEBUG) console.log('num band', JSON.stringify(d.text), JSON.stringify(n));
       if (n) votes.push(n);
+      for (const a of (n && n.also) || []) if (a.total === 30) stamps.push(a.num); // 30th Celebration Pikachu's gold "08/30"
       const best = bestVote(votes);
       if (best && best.count >= 2) break;
     }
     const best = bestVote(votes);
     if (best) num = best.pick;
+    if (stamps.length) stamp = stamps.sort((a, b) => stamps.filter((x) => x === b).length - stamps.filter((x) => x === a).length)[0];
   }
   if ((!name || !num) && !quick) {
     // look at the whole picture: slower, but finds the card wherever it is
@@ -702,7 +714,7 @@ async function readCard(card, wholePhoto, quick) {
     if (!name) { const f = ScoutRead.findName(wordsOf(d), NAMES, OTHER); if (f) name = f; }
     if (!num) num = ScoutRead.parseNumber(d.text);
   }
-  return { name: name ? name.name : '', num: num ? num.num : '', total: num ? num.total : 0, kind: name ? name.kind || 'P' : '' };
+  return { name: name ? name.name : '', num: num ? num.num : '', total: num ? num.total : 0, kind: name ? name.kind || 'P' : '', stamp };
 }
 // the main colour of a basic Energy card, read from the plain strip under its name
 function energyType(card) {
