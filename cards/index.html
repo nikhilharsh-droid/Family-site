@@ -594,7 +594,7 @@ function imgTag(c, big, extra = '') {
    the reader in this browser (below) takes over. ?reader=old switches to the browser's reader on this computer
    (?reader=new switches back), to compare the two. */
 // on the family site, and on its preview Worker (workers.dev) or a local run, which have the same /api/cards/read
-const AI_READ = SYNC || /\.workers\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? '/api/cards/read' : null;
+const AI_READ = (SYNC || /\.workers\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)) ? '/api/cards/read' : null;
 const oldReader = (() => {
   try {
     const q = new URLSearchParams(location.search).get('reader');

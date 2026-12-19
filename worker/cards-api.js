@@ -93,7 +93,7 @@ async function handleRead(request, env) {
         max_tokens: 160, temperature: 0,
       }, READ_OPTS[model]));
   } catch (e) {
-    // 3036: the account's free daily allowance is used up (the page falls back to its own reader)
+    // 4006 (or 3036): the account's free daily allowance of neurons is used up; the page falls back to its own reader
     const tired = /3036|neuron|allowance|daily|limit/i.test(String(e && e.message));
     return json({ error: tired ? 'resting until tomorrow' : 'reader failed' }, tired ? 429 : 502);
   }
