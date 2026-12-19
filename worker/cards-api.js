@@ -74,7 +74,6 @@ async function handleRead(request, env) {
   if (!env.AI) return json({ error: 'reader off' }, 503);
   const buf = await request.arrayBuffer();
   if (buf.byteLength < 500 || buf.byteLength > READ_MAX || picType(buf) !== 'image/jpeg') return json({ error: 'bad picture' }, 400);
-  await ensure(env.DB);
   const day = new Date().toISOString().slice(0, 10);
   const row = await env.DB.prepare('INSERT INTO cardscout_reads (day, n) VALUES (?1, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1 RETURNING n').bind(day).first();
   if (row && row.n > READ_DAY_CAP) return json({ error: 'resting until tomorrow' }, 429);
@@ -145,6 +144,7 @@ export async function handleCards(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (path !== '/api/cards' && !path.startsWith('/api/cards/')) return null;
+  await ensure(env.DB);
 
   // Backup route for card lookups: the page asks the two public card databases itself, and only
   // comes here if the browser couldn't reach them. Only these two read-only addresses are passed on.
