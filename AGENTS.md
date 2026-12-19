@@ -61,7 +61,7 @@ When you add a game: give it its own folder with an `index.html`, add a tile to 
 | `GET /api/hellohatch`, `PUT /api/hellohatch/{id}` | `hellohatch-api.js` | All Hello Hatch players, or save one player's whole save |
 | `GET /api/cards`, `PUT /api/cards/{id}` | `cards-api.js` | All Card Scout binders, or save one collector's binder |
 | `GET /api/cards/lookup?u=` | `cards-api.js` | Backup route for card lookups when the browser can't reach the card databases. Only passes on read-only addresses on the two card APIs. |
-| `POST /api/cards/read` | `cards-api.js` | Card reader: takes one JPEG of a card (300 KB max), asks Workers AI (`@cf/meta/llama-4-scout-17b-16e-instruct`, about 23 neurons a read) for its name and number, and throws the picture away. Capped at 300 reads a day (UTC, counted in `cardscout_reads`); over the cap or the account's free AI allowance it answers 429 and the page uses its on-device reader. Needs the `AI` binding in `wrangler.jsonc`. |
+| `POST /api/cards/read` | `cards-api.js` | Card reader: takes one JPEG of a card (300 KB max), asks Workers AI (`@cf/google/gemma-4-26b-a4b-it`, about 5.5 neurons a read) for its name, number, set size, set code and the 30th Celebration gold count, and throws the picture away. The camera picture is the whole card plus an enlarged copy of its bottom strip (`readerPicture` in the page). Capped at 150 reads a day (UTC, counted in `cardscout_reads`); over the cap or the account's free AI allowance it answers 429 and the page uses its on-device reader. Needs the `AI` binding in `wrangler.jsonc`. **The free allowance (10,000 neurons a day) is shared with the typing game's voice (`paws-voice`), which uses about 8,000-9,000 a day**: raise the cap only with that in mind. |
 | `POST /api/cards/img`, `GET /api/cards/img/{card}/{s\|l}` | `cards-api.js` | Saves and serves a copy of each kept card's official picture (small `s` and large `l`), so binders still show pictures if the picture servers are down. Never camera photos. |
 | `GET /api/featured`, `GET /featured/{id}.jpg` | `index.js` | Art wall: only drawings a family member chose to feature |
 | `GET /status.json` | `index.js` | Health check |
@@ -126,6 +126,8 @@ The pattern that has worked here:
 - Don't play or save as one of the kids to test: their saves are live and shared. Create a clearly named test player and delete it afterwards. (In Paws & Keys, even opening a kid's profile hands out that day's gift and uses their play time.)
 
 ## Work in progress
+
+- **Card Scout picture reader** (branch `claude/cardscout-vision-scanner`, waiting for Nikhil's yes): `/api/cards/read` on Workers AI, page changes in `cards/index.html`. Try it at the preview Worker `cardscout-preview` (workers.dev; see `infra/cardscout-preview/README.md`), which has no database, so binders there stay in that browser. Test results and cost are in that README. It replaces branch `claude/project-thread-dwegs2` (the first try, with Llama 4 Scout).
 
 - Three finished but unreleased games (Critter Match `match/`, Sky Tower `tower/`, Burrow Buddies `buddies/`) are on branch `claude/project-thread-1c3v3p`. Nikhil has held them back; don't merge them without his yes.
 - The art wall stays hidden on the home page until a drawing is featured from the family area.
