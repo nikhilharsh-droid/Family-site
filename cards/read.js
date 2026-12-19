@@ -51,31 +51,47 @@
   }
 
   // words: [{ text, h }] (h = letter height in pixels; the name is the biggest text at the top)
-  // names: list of Pokémon names. Returns { name, score } or null.
-  function findName(words, names) {
+  // names: list of Pokémon names. other: [[name, 'T' or 'E']] Trainer and Energy names.
+  // Returns { name, score, sim, kind } (kind 'P', 'T' or 'E') or null.
+  const keyCache = new WeakMap();
+  // letters the reader mixes up: "lono" for Iono, "0ran" for Oran
+  const look = (t) => t.replace(/[l1]/g, 'i').replace(/0/g, 'o');
+  const keysOf = (list, kind) => {
+    let k = keyCache.get(list);
+    if (!k) { k = list.map((n) => (Array.isArray(n) ? [n[0], fold(n[0]), n[1]] : [n, fold(n), kind])).map((x) => x.concat(look(x[1]))); keyCache.set(list, k); }
+    return k;
+  };
+  function findName(words, names, other) {
     if (!words || !words.length) return null;
-    const keys = names.map((n) => [n, fold(n)]);
+    const keys = keysOf(names, 'P').concat(other ? keysOf(other) : []);
     const cand = [];
     const ws = words.map((w) => ({ t: fold(w.text), raw: w.text, h: w.h || 1 })).filter((w) => w.t.length >= 2);
     const maxH = Math.max(...ws.map((w) => w.h), 1);
-    const SKIP = new Set(['evolves', 'from', 'basic', 'stage', 'stage1', 'stage2', 'hp', 'put', 'on', 'the', 'card', 'pokemon', 'trainer', 'item', 'supporter', 'energy', 'ability', 'weakness', 'resistance', 'retreat', 'illus', 'nintendo', 'creatures', 'gamefreak', 'ex', 'gx', 'vmax', 'vstar']);
+    const SKIP = new Set(['evolves', 'from', 'basic', 'stage', 'stage1', 'stage2', 'hp', 'put', 'on', 'the', 'card', 'pokemon', 'trainer', 'item', 'supporter', 'stadium', 'tool', 'pokemontool', 'energy', 'basicenergy', 'specialenergy', 'ability', 'weakness', 'resistance', 'retreat', 'illus', 'nintendo', 'creatures', 'gamefreak', 'ex', 'gx', 'vmax', 'vstar']);
+    // the strip at the top of a Trainer or Energy card says so ("Item ... TRAINER", "ENERGY")
+    const header = ws.some((w) => /^(trainer|supporter|item|stadium|energy|pokemontool)$/.test(w.t));
     for (let i = 0; i < ws.length; i++) {
       const single = ws[i];
       const prev = i > 0 ? ws[i - 1].t : '';
       const evolvesFrom = prev === 'from' || (i > 1 && ws[i - 2].t === 'evolves');
       const tries = [single.t];
-      if (i + 1 < ws.length) tries.push(single.t + ws[i + 1].t); // two-word names: "Mr. Mime", "Iron Crown"
+      // names of more than one word: "Mr. Mime", "Iron Crown", "Professor's Research", "Double Turbo Energy"
+      for (let j = i + 1, t = single.t; j < Math.min(ws.length, i + 4); j++) { t += ws[j].t; tries.push(t); }
       for (const t of tries) {
         if (t.length < 3 || SKIP.has(t)) continue;
-        for (const [name, k] of keys) {
+        const tl = look(t);
+        for (const [name, k, kind, kl] of keys) {
           if (Math.abs(k.length - t.length) > 4 && !t.startsWith(k)) continue;
           let s = sim(k, t);
+          if (s < 1 && (kl !== k || tl !== t)) s = Math.max(s, sim(kl, tl) - 0.01);
           // name glued to its suffix: "VictiniV", "Charizardex"
           if (t.length > k.length && t.startsWith(k) && k.length >= 4) s = Math.max(s, 0.97);
           if (s < (k.length <= 4 ? 0.95 : 0.74)) continue;
           let score = s * (0.35 + 0.65 * (single.h / maxH));
           if (evolvesFrom) score *= 0.4;
-          cand.push({ name, score, sim: s });
+          if (kind !== 'P' && !header) score *= 0.85; // a Pokémon card's own text can mention items and energy
+          if (kind === 'P' && header) score *= 0.85;
+          cand.push({ name, score, sim: s, kind });
         }
       }
     }
