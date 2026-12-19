@@ -50,5 +50,5 @@ The set code the models report is often made up, so the page only trusts it when
 **Daily cost:** Workers AI's free plan gives the account 10,000 neurons a day (reset 00:00 UTC); past that, calls fail
 (error 4006) until the reset, and nothing is billed. The typing game's voice (`paws-voice`, Deepgram Aura 2) already uses
 about 8,000-9,300 a day, which leaves room for roughly 120-300 card reads. The cap of 150 reads (about 830 neurons) keeps
-both inside the allowance on a normal day. On Workers Paid the same 400 reads a day would cost about $0.02-0.03 a day
-in neurons beyond the included 10,000.
+both inside the allowance on a normal day. On Workers Paid ($5 a month, not turned on) 400 reads a day (about 2,200
+neurons) plus the voice would go 200-1,500 neurons over the included 10,000, under 2 cents a day at $0.011 per 1,000.
