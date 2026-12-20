@@ -21,7 +21,7 @@ export default {
     for (const [k, v] of Object.entries(SECURITY)) out.headers.set(k, v);
     return out;
   },
-  // every ten minutes: refresh a couple of sets in Card Scout's Treasure cards list (worker/treasure.js)
+  // every five minutes: refresh one set in Card Scout's Treasure cards list (worker/treasure.js)
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refreshTreasure(env).catch(() => {}));
   }
