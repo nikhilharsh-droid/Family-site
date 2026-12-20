@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS chess_games ( id INTEGER PRIMARY KEY AUTOINCREMENT, w
 CREATE TABLE IF NOT EXISTS hellohatch_players ( id TEXT PRIMARY KEY, data TEXT, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0 );
 CREATE TABLE IF NOT EXISTS cardscout_players ( id TEXT PRIMARY KEY, data TEXT, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0 );
 CREATE TABLE IF NOT EXISTS cardscout_images ( id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, bytes INTEGER NOT NULL, updated_at INTEGER NOT NULL );
+-- Card Scout Treasure cards (worker/treasure.js): the dearest cards per set from TCGCSV, refreshed by the cron trigger
+CREATE TABLE IF NOT EXISTS cardscout_treasure ( pid INTEGER PRIMARY KEY, gid INTEGER NOT NULL, name TEXT NOT NULL, set_name TEXT NOT NULL, num TEXT NOT NULL, rarity TEXT, variant TEXT, price REAL NOT NULL, released TEXT, at INTEGER NOT NULL );
+CREATE TABLE IF NOT EXISTS cardscout_treasure_state ( k TEXT PRIMARY KEY, v TEXT NOT NULL );
 
 -- Family area (private repo family-private): art wall, music, backup status
 CREATE TABLE IF NOT EXISTS art (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, by_email TEXT NOT NULL, artist TEXT NOT NULL, title TEXT, full BLOB NOT NULL, thumb BLOB NOT NULL, w INTEGER, h INTEGER, deleted INTEGER, featured INTEGER, featured_at INTEGER);

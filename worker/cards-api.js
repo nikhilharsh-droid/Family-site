@@ -1,3 +1,4 @@
+import { handleTreasure } from './treasure.js';
 // Card Scout saves: one row per collector, shared by every computer in the house. No sign-in.
 // The page sends each collector's whole binder; the newer copy (by updated_at, ms) wins.
 // Its own table in the shared database; nothing else in the database is touched.
@@ -97,6 +98,7 @@ export async function handleCards(request, env) {
   }
 
   if (path === '/api/cards/img' || path.startsWith('/api/cards/img/')) return handlePics(request, env, path);
+  if (path === '/api/cards/treasure') return handleTreasure(request, env);
 
   if (path === '/api/cards') {
     if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);

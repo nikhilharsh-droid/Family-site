@@ -32,7 +32,7 @@ Each page is a single self-contained HTML file (inline CSS and JS, no build step
 | `/chess/` | `chess/index.html`, `chess/engine.js` (rules) | Chess Club: two-player chess, six board themes, puzzles from the free Lichess puzzle API (built-in fallback set if Lichess is down) | Browser (`chess.*` keys) plus shared stats via `/api/chess/*` |
 | `/draw/` | `draw/index.html` | Doodle Studio: drawing, comic and coloring pages | Browser only (`doodle.*` keys). The same file also runs inside the private family area, where it can post drawings to the art wall. |
 | `/hello-hatch/` | `hello-hatch/index.html` | Hello Hatch: language game (Spanish, Chinese, Hindi); progress is per language | Browser (`hellohatch.v1`) plus `/api/hellohatch` |
-| `/cards/` | `cards/index.html`, `cards/read.js`, `cards/names.js` (Pokémon names), `cards/other-names.js` (Trainer and Energy names), `cards/ptcg-sets.json`, `cards/reader/` | Card Scout: Pokémon card lookup (Pokémon, Trainer and Energy cards). The camera reads a card's name and number on the device (a basic Energy by its colour) (Tesseract in `cards/reader/`, see its README). Per-kid binders with a running total. | Browser (`cardscout.v1`) plus `/api/cards` |
+| `/cards/` | `cards/index.html`, `cards/read.js`, `cards/names.js` (Pokémon names), `cards/other-names.js` (Trainer and Energy names), `cards/ptcg-sets.json`, `cards/reader/` | Card Scout: Pokémon card lookup (Pokémon, Trainer and Energy cards). The camera reads a card's name and number on the device (a basic Energy by its colour) (Tesseract in `cards/reader/`, see its README). Per-kid binders with a running total. **Treasure cards** (from a binder): the most valuable cards right now, to browse, keep in a binder or add to that collector's wish list (`wish` in their binder save). | Browser (`cardscout.v1`) plus `/api/cards` |
 | `/privacy` | `privacy.html` | What the site keeps. **Update it** when a game starts saving something new. | |
 | any wrong address | `404.html` | Kid-friendly missing page with game links | |
 | `/status.json` | `worker/index.js` | Health check: which version of key pages is served, art wall count, backup state, music search check | |
@@ -51,7 +51,7 @@ When you add a game: give it its own folder with an `index.html`, add a tile to 
 - **Cloudflare Worker `family-site`**, set up in `wrangler.jsonc`. Static files in this folder are served as they are; `worker/` handles only the paths listed in `run_worker_first`: `/api/*`, `/featured/*` and `/status.json`.
 - `.assetsignore` decides which files are **not** published. Everything else in the repo is served publicly, so add any new non-page file (docs, scripts, notes) to `.assetsignore`.
 - `html_handling: auto-trailing-slash` means `/chess` and `/chess/` both work; `not_found_handling: 404-page` serves `404.html`.
-- **Security headers** are set in two places that must match: `_headers` (for page files) and the `SECURITY` object in `worker/index.js` (for Worker responses). The Content Security Policy only allows this site plus a few named hosts (Lichess; on `/cards/*`, the two card databases and their picture servers). A new outside host must be added to the right CSP or the browser will block it.
+- **Security headers** are set in two places that must match: `_headers` (for page files) and the `SECURITY` object in `worker/index.js` (for Worker responses). The Content Security Policy only allows this site plus a few named hosts (Lichess; on `/cards/*`, the two card databases and their picture servers, plus TCGplayer's picture server for Treasure cards). A new outside host must be added to the right CSP or the browser will block it.
 
 ### Worker routes (`worker/`)
 
@@ -61,6 +61,7 @@ When you add a game: give it its own folder with an `index.html`, add a tile to 
 | `GET /api/hellohatch`, `PUT /api/hellohatch/{id}` | `hellohatch-api.js` | All Hello Hatch players, or save one player's whole save |
 | `GET /api/cards`, `PUT /api/cards/{id}` | `cards-api.js` | All Card Scout binders, or save one collector's binder |
 | `GET /api/cards/lookup?u=` | `cards-api.js` | Backup route for card lookups when the browser can't reach the card databases. Only passes on read-only addresses on the two card APIs. |
+| `GET /api/cards/treasure` | `treasure.js` | Treasure cards list: the 500 dearest cards (TCGplayer market prices from TCGCSV, tcgcsv.com). A cron trigger (`*/10 * * * *` in `wrangler.jsonc`, `scheduled` in `index.js`) refreshes two sets per run, so a full pass takes about 18 hours; each run stays small for the free plan. Keeps the 30 dearest cards of $20 or more per set. The last error, if any, is in `cardscout_treasure_state` under `err`. |
 | `POST /api/cards/img`, `GET /api/cards/img/{card}/{s\|l}` | `cards-api.js` | Saves and serves a copy of each kept card's official picture (small `s` and large `l`), so binders still show pictures if the picture servers are down. Never camera photos. |
 | `GET /api/featured`, `GET /featured/{id}.jpg` | `index.js` | Art wall: only drawings a family member chose to feature |
 | `GET /status.json` | `index.js` | Health check |
@@ -77,6 +78,7 @@ One Cloudflare D1 database (named `pawsandkeys`, bound as `DB`) is **shared by a
 | `hellohatch_players` | this site | One row per Hello Hatch player: `data` (JSON save), `updated_at` (ms), `deleted` |
 | `cardscout_players` | this site | One row per Card Scout collector, same shape |
 | `cardscout_images` | this site | Saved card pictures (capped at about 1.5 GB and 6,000 rows) |
+| `cardscout_treasure`, `cardscout_treasure_state` | this site | Treasure cards list (prices of the dearest cards, no family data) and where the refresh is up to |
 | `art` | family area | Drawings; this site only reads featured ones |
 | `music_songs`, `music_favs` | family area | Music search memory and favourites |
 | `meta` | family area | Backup status |

@@ -16,6 +16,8 @@
     // shared database: Chess Club stats, the family art wall and backups (same one as today)
     { "binding": "DB", "database_name": "pawsandkeys", "database_id": "9b47f2d0-68d0-4835-bcd3-534bfbb0298c" }
   ],
+  // Card Scout's Treasure cards list refreshes a couple of sets each run (worker/treasure.js)
+  "triggers": { "crons": ["*/10 * * * *"] },
   "routes": [
     { "pattern": "nikhilharsh.com", "custom_domain": true },
     { "pattern": "www.nikhilharsh.com", "custom_domain": true }

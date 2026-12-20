@@ -1,6 +1,7 @@
 import { handleChess } from './chess-api.js';
 import { handleHelloHatch } from './hellohatch-api.js';
 import { handleCards } from './cards-api.js';
+import { refreshTreasure } from './treasure.js';
 // Harsh family site. Cloudflare serves the page files straight from this repo (see wrangler.jsonc);
 // this script only runs for the live routes: Chess Club stats, Hello Hatch saves, Card Scout binders, the featured art wall and /status.json.
 // The same security headers are set for page files in _headers.
@@ -19,6 +20,10 @@ export default {
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(SECURITY)) out.headers.set(k, v);
     return out;
+  },
+  // every ten minutes: refresh a couple of sets in Card Scout's Treasure cards list (worker/treasure.js)
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(refreshTreasure(env).catch(() => {}));
   }
 };
 
