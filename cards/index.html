@@ -1173,7 +1173,7 @@ function renderTreasure(p) {
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h2>💎 Treasure cards</h2><button class="chip" data-act="binder">← Back to binder</button></div>
     <p class="muted" style="margin:6px 0 14px">The most valuable Pokémon cards right now. Tap one to see it big, keep it if you have it, or wish for it.</p>
     ${T.err && !all.length ? `<div class="empty"><b>Not right now</b>${esc(T.err)}</div>`
-      : !all.length ? '<div class="status"><span class="spin"></span>Finding the treasure…</div>'
+      : !all.length ? (T.list && !T.loading ? '<div class="empty"><b>The treasure chest is filling up</b>The list of the most valuable cards is being put together. Come back in a little while!</div>' : '<div class="status"><span class="spin"></span>Finding the treasure…</div>')
       : `<div class="tools"><span class="sp">Sort</span><div class="seg" role="group" aria-label="Sort cards">
           ${[['high', 'Most valuable'], ['low', 'Least valuable'], ['new', 'Newest set'], ['az', 'A to Z']].map(([k, l]) => `<button data-act="tsort" data-k="${k}" class="${T.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         <div class="filters"><select id="tset" aria-label="Set"><option value="">Every set (${sets.length})</option>${sets.map((x) => `<option value="${esc(x)}"${x === T.set ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
