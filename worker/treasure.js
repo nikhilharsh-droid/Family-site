@@ -1,8 +1,8 @@
 // Card Scout "Treasure cards": the most valuable Pokémon cards, for the kids to browse.
 // Prices are TCGplayer market prices from TCGCSV (tcgcsv.com, a free daily copy of TCGplayer's public
-// price lists; updated about 20:00 UTC). A cron job (see wrangler.jsonc) looks at a couple of sets every
-// ten minutes, so the whole list is refreshed about once a day while each run stays small enough for the
-// free plan. Only cards are kept (not sealed boxes), and only the dearest ones in each set.
+// price lists; updated about 20:00 UTC). A cron job (see wrangler.jsonc) looks at one set every five
+// minutes (about 3 ms of CPU each, measured), so the whole list of about 220 sets is refreshed about once
+// a day while each run stays well inside the free plan. Only cards are kept (not sealed boxes), and only the dearest ones in each set.
 // GET /api/cards/treasure returns the list. Nothing here is about the family: no names, no binders.
 const T_SCHEMA = [
   'CREATE TABLE IF NOT EXISTS cardscout_treasure ( pid INTEGER PRIMARY KEY, gid INTEGER NOT NULL, name TEXT NOT NULL, set_name TEXT NOT NULL, num TEXT NOT NULL, rarity TEXT, variant TEXT, price REAL NOT NULL, released TEXT, at INTEGER NOT NULL )',
@@ -10,7 +10,7 @@ const T_SCHEMA = [
 ];
 const SRC = 'https://tcgcsv.com/tcgplayer/3';   // category 3 is Pokémon (English)
 const HEAD = { accept: 'application/json', 'user-agent': 'nikhilharsh.com Card Scout (family site)' };
-const PER_RUN = 2;      // sets looked at per cron run (each is two small downloads)
+const PER_RUN = 1;      // sets looked at per cron run (two small downloads)
 const PER_SET = 30;     // dearest cards kept from each set
 const MIN_PRICE = 20;   // dollars; cheaper cards aren't treasure
 const LIST_MAX = 500;   // cards sent to the page
