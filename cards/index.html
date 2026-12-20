@@ -117,6 +117,12 @@ h2{font-size:clamp(24px,3.6vw,32px);font-weight:800}
 .tile .pr{font-family:var(--display);font-weight:800;color:var(--marigold);font-size:18px}
 .tile .qty{position:absolute;top:2px;right:2px;min-width:34px;height:34px;padding:0 8px;border-radius:999px;background:var(--marigold);color:#2A1B00;font-family:var(--display);font-weight:800;display:grid;place-items:center;font-size:16px;box-shadow:0 3px 8px rgba(0,0,0,.4)}
 .tile.best{border-color:var(--marigold)}
+.tile .have{position:absolute;top:2px;right:2px;padding:4px 10px;border-radius:999px;background:var(--aqua);color:#06221F;font-weight:800;font-size:12px;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+.tile .wished{position:absolute;top:2px;right:2px;padding:4px 10px;border-radius:999px;background:#F7A8D8;color:#3A0A2A;font-weight:800;font-size:12px;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+.tile .rank{position:absolute;top:2px;left:2px;min-width:30px;height:30px;padding:0 8px;border-radius:999px;background:rgba(10,12,30,.8);color:var(--marigold);font-family:var(--display);font-weight:800;font-size:14px;display:grid;place-items:center}
+.actions .tre{grid-column:1/-1;min-height:58px;font-size:20px;background:linear-gradient(135deg,#6C4BFF,#B04BFF);color:#fff}
+.tmeta{color:var(--muted);font-size:13px;margin:4px 0 14px}
+.wishbtn{justify-self:start}
 .tile .tag{position:absolute;top:2px;left:2px;padding:3px 10px;border-radius:999px;background:var(--marigold);color:#2A1B00;font-weight:800;font-size:12px}
 .ph{display:grid;place-items:center;text-align:center;padding:10px;font-family:var(--display);font-weight:800;font-size:16px;color:var(--muted)}
 .empty{padding:34px 20px;border-radius:24px;border:2px dashed var(--line);text-align:center;color:var(--muted)}
@@ -207,7 +213,7 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
     <button class="chip" id="whoChip" hidden></button>
   </div>
   <main id="app" aria-live="polite"></main>
-  <p class="foot">Card details and pictures: <a href="https://tcgdex.dev" rel="noopener">TCGdex</a> and the <a href="https://pokemontcg.io" rel="noopener">Pokémon TCG API</a>. Prices: TCGplayer market prices via TCGdex, so every value is an estimate.<br>The camera picture stays on this device. Pokémon and the card art belong to their owners; this is a family project and isn't connected to them.</p>
+  <p class="foot">Card details and pictures: <a href="https://tcgdex.dev" rel="noopener">TCGdex</a> and the <a href="https://pokemontcg.io" rel="noopener">Pokémon TCG API</a>. Prices: TCGplayer market prices via TCGdex, so every value is an estimate. Treasure cards: TCGplayer market prices and pictures via <a href="https://tcgcsv.com" rel="noopener">TCGCSV</a>.<br>The camera picture stays on this device. Pokémon and the card art belong to their owners; this is a family project and isn't connected to them.</p>
 </div>
 <div id="layer"></div>
 <script src="names.js"></script>
@@ -218,7 +224,7 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
 /* ---------- small helpers ---------- */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const safeUrl = (u) => (typeof u === 'string' && /^https:\/\/(images\.pokemontcg\.io|images\.scrydex\.com|assets\.tcgdex\.net)\//.test(u) ? u : '');
+const safeUrl = (u) => (typeof u === 'string' && (/^https:\/\/(images\.pokemontcg\.io|images\.scrydex\.com|assets\.tcgdex\.net)\//.test(u) || /^https:\/\/tcgplayer-cdn\.tcgplayer\.com\/product\/\d{1,9}_(200w|400w|in_1000x1000)\.jpg$/.test(u)) ? u : '');
 const money = (n) => (n == null || !isFinite(n) ? '?' : n > 0 && n < 0.01 ? 'under 1¢' : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const today = () => new Date().toISOString().slice(0, 10);
 const niceDate = (d) => { if (!d) return ''; const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: x.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
@@ -322,6 +328,9 @@ function fixPlayer(p) {
   p.badge = Number.isInteger(p.badge) && p.badge >= 0 && p.badge < BADGES.length ? p.badge : 0;
   p.cards = Array.isArray(p.cards) ? p.cards.filter((c) => c && typeof c.id === 'string').map(fixCard) : [];
   p.created = p.created || Date.now();
+  // wish list from Treasure cards: { pid (TCGplayer product), n name, s set, u number, p price, v printing, d added }
+  if (p.wish !== undefined) p.wish = Array.isArray(p.wish) ? p.wish.filter((w) => w && Number.isInteger(w.pid)).slice(0, 300)
+    .map((w) => ({ pid: w.pid, n: String(w.n || '').slice(0, 80), s: String(w.s || '').slice(0, 80), u: String(w.u || '').slice(0, 20), p: typeof w.p === 'number' && isFinite(w.p) ? w.p : null, v: String(w.v || '').slice(0, 40), d: w.d || Date.now() })) : [];
   return p;
 }
 function fixCard(c) {
@@ -793,6 +802,7 @@ function render() {
   else if (V.screen === 'binder') renderBinder(p);
   else if (V.screen === 'scan') renderScan(p);
   else if (V.screen === 'type') renderType(p);
+  else if (V.screen === 'treasure') renderTreasure(p);
   renderLayer();
   if (typing) { const b = $('#bq'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }
 }
@@ -930,7 +940,7 @@ function renderBinder(p) {
       <div class="worth"><span class="lbl">${esc(p.name)}'s ${count(p)} card${count(p) === 1 ? ' is' : 's are'} worth about</span><span class="big">${money(worth(p))}</span>
       ${p.cards.length ? `<span class="muted small">${oldest && daysAgo(oldest) > 7 ? `Some prices are from ${niceDate(oldest)}.` : 'Estimated from TCGplayer market prices.'}</span>` : ''}</div>
     </div>
-    <div class="actions"><button class="btn" data-act="scan">📷 Scan a card</button><button class="btn gold" data-act="type">⌨️ Type a name</button></div>
+    <div class="actions"><button class="btn" data-act="scan">📷 Scan a card</button><button class="btn gold" data-act="type">⌨️ Type a name</button>${SYNC ? '<button class="btn tre" data-act="treasure">💎 Treasure cards</button>' : ''}</div>
     ${p.cards.length ? `<div class="tools"><span class="sp">Sort</span><div class="seg" role="group" aria-label="Sort cards">
         ${[['value', 'Most valuable'], ['new', 'Newest'], ['az', 'A to Z'], ['set', 'Set'], ['kind', 'Type']].map(([k, l]) => `<button data-act="sort" data-k="${k}" class="${V.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <button class="chip" data-act="reprice">↻ Update prices</button></div>
@@ -1113,6 +1123,126 @@ async function fromPhoto(file) {
   await identify(c, true);
 }
 
+/* ---------- Treasure cards ----------
+   The most valuable Pokémon cards right now, to browse. The family site keeps the list (worker/treasure.js), with
+   TCGplayer market prices from TCGCSV and TCGplayer's own card pictures. Tapping one finds it in the card
+   databases, so it can be kept in a binder like a scanned card, or put on that collector's wish list. */
+V.tre = { list: null, at: 0, src: '', err: '', loading: false, sort: 'high', set: '', show: 'all', n: 48 };
+const tPic = (pid, big) => `https://tcgplayer-cdn.tcgplayer.com/product/${+pid}_${big ? '400w' : '200w'}.jpg`;
+const tNum = (t) => String(t.num || '').split('/');
+const baseName = (n) => String(n || '').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+function sameSet(a, b) { const x = setKey(a), y = setKey(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); }
+function hasTreasure(p, t) {
+  const [n] = tNum(t);
+  return p.cards.some((c) => c.tp === t.pid || (fold(baseName(c.n)) === fold(baseName(t.name)) && numKey(c.u) === numKey(n) && sameSet(c.s, t.s)));
+}
+const wishOf = (p, pid) => (p.wish || []).find((w) => w.pid === pid);
+async function loadTreasure() {
+  if (V.tre.list || V.tre.loading) return;
+  if (!SYNC) { V.tre.err = 'Treasure cards work on the family site.'; return; }
+  V.tre.loading = true;
+  try { const c = JSON.parse(localStorage.getItem('cardscout.treasure')); if (c && Array.isArray(c.cards)) Object.assign(V.tre, { list: c.cards, at: c.at, src: c.src }); } catch (e) {}
+  try {
+    const r = await fetch(SYNC + '/treasure');
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await r.json();
+    const cards = (Array.isArray(d.cards) ? d.cards : []).filter((x) => x && Number.isInteger(x.pid) && typeof x.p === 'number');
+    Object.assign(V.tre, { list: cards, at: +d.at || 0, src: String(d.src || ''), err: '' });
+    try { localStorage.setItem('cardscout.treasure', JSON.stringify({ cards, at: V.tre.at, src: V.tre.src })); } catch (e) {}
+  } catch (e) { if (!V.tre.list) V.tre.err = navigator.onLine === false ? 'No internet right now. Try again in a minute.' : 'The treasure list didn\'t load. Try again in a minute.'; }
+  V.tre.loading = false;
+  if (V.screen === 'treasure') render();
+}
+function shownTreasure(p) {
+  const T = V.tre;
+  let list = (T.list || []).filter((t) => (!T.set || t.s === T.set));
+  if (T.show === 'have') list = list.filter((t) => hasTreasure(p, t));
+  if (T.show === 'wish') list = list.filter((t) => wishOf(p, t.pid));
+  if (T.sort === 'low') list = list.slice().sort((a, b) => a.p - b.p);
+  else if (T.sort === 'new') list = list.slice().sort((a, b) => String(b.z || '').localeCompare(String(a.z || '')) || b.p - a.p);
+  else if (T.sort === 'az') list = list.slice().sort((a, b) => a.name.localeCompare(b.name) || b.p - a.p);
+  return list;
+}
+function renderTreasure(p) {
+  loadTreasure();
+  const T = V.tre, all = T.list || [];
+  const list = shownTreasure(p);
+  const sets = [...new Set(all.map((t) => t.s))].sort((a, b) => a.localeCompare(b));
+  const nHave = all.filter((t) => hasTreasure(p, t)).length, nWish = (p.wish || []).length;
+  const rank = new Map(all.map((t, i) => [t.pid, i + 1]));
+  app.innerHTML = `<div class="row" style="justify-content:space-between"><h2>💎 Treasure cards</h2><button class="chip" data-act="binder">← Back to binder</button></div>
+    <p class="muted" style="margin:6px 0 14px">The most valuable Pokémon cards right now. Tap one to see it big, keep it if you have it, or wish for it.</p>
+    ${T.err && !all.length ? `<div class="empty"><b>Not right now</b>${esc(T.err)}</div>`
+      : !all.length ? '<div class="status"><span class="spin"></span>Finding the treasure…</div>'
+      : `<div class="tools"><span class="sp">Sort</span><div class="seg" role="group" aria-label="Sort cards">
+          ${[['high', 'Most valuable'], ['low', 'Least valuable'], ['new', 'Newest set'], ['az', 'A to Z']].map(([k, l]) => `<button data-act="tsort" data-k="${k}" class="${T.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div class="filters"><select id="tset" aria-label="Set"><option value="">Every set (${sets.length})</option>${sets.map((x) => `<option value="${esc(x)}"${x === T.set ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+        <div class="tfil" role="group" aria-label="Show"><button class="${T.show === 'all' ? 'on' : ''}" data-act="tshow" data-k="all">All</button><button class="${T.show === 'have' ? 'on' : ''}" data-act="tshow" data-k="have">✅ ${esc(p.name)} has it <span>${nHave}</span></button><button class="${T.show === 'wish' ? 'on' : ''}" data-act="tshow" data-k="wish">💫 Wish list <span>${nWish}</span></button></div>
+        ${list.length ? `<div class="grid">${list.slice(0, T.n).map((t) => {
+          const have = hasTreasure(p, t), wish = !have && wishOf(p, t.pid);
+          return `<button class="tile" data-act="openTreasure" data-pid="${t.pid}">
+            ${T.sort === 'high' && !T.set && T.show === 'all' && rank.get(t.pid) <= 99 ? `<span class="rank">#${rank.get(t.pid)}</span>` : ''}${have ? '<span class="have">Have it!</span>' : wish ? '<span class="wished">Wished</span>' : ''}
+            <span class="im"><img src="${esc(tPic(t.pid))}" srcset="${esc(tPic(t.pid))} 1x, ${esc(tPic(t.pid, true))} 2x" alt="" loading="lazy"></span>
+            <span class="nm">${esc(t.name)}</span><span class="st">${esc(t.s)} · ${esc(t.num)}</span><span class="pr">${money(t.p)}</span></button>`;
+        }).join('')}</div>${list.length > T.n ? `<div class="row" style="justify-content:center;margin-top:16px"><button class="chip" data-act="tmore">Show more (${list.length - T.n} left)</button></div>` : ''}`
+          : `<div class="empty"><b>${T.show === 'wish' ? 'No wishes yet' : T.show === 'have' ? 'None of these yet' : 'No cards here'}</b>${T.show === 'wish' ? 'Tap a card and press "Add to wish list".' : T.show === 'have' ? 'Keep looking. Maybe one day!' : 'Try another set.'}</div>`}
+        <p class="tmeta">${esc(T.src || 'TCGplayer market prices')}${T.at ? ', checked ' + esc(niceDate(new Date(T.at).toISOString().slice(0, 10))) : ''}. Prices are for cards in great shape, so a played card is worth less. A guess, not a promise.</p>`}`;
+}
+// open a treasure card: show it straight away, then find it in the card databases so it can be kept
+async function openTreasure(pid) {
+  const t = (V.tre.list || []).find((x) => x.pid === pid);
+  if (!t) return;
+  const [n, total] = tNum(t), vk = fold(t.v || '');
+  const tc = { id: 'tp:' + t.pid, name: t.name, number: t.num.split('/')[0], rarity: t.r || '', set: { name: t.s, printedTotal: 0 }, images: { small: tPic(t.pid), large: tPic(t.pid, true) } };
+  const tpr = { prices: vk ? { [vk]: t.p } : { normal: t.p }, at: V.tre.at ? new Date(V.tre.at).toISOString().slice(0, 10) : today(), src: 'TCGplayer market price' };
+  V.sheet = { card: tc, mode: 'add', price: null, variant: '', qty: 1, loading: true, treasure: t, finding: true };
+  renderLayer();
+  let card = null;
+  try {
+    const found = await findCards({ name: baseName(t.name), num: n, total: /^\d+$/.test(total || '') ? total : '' });
+    card = found.cards.find((c) => sameSet(c.set && c.set.name, t.s) && numKey(c.number) === numKey(n)) || null;
+  } catch (e) { card = null; }
+  if (!V.sheet || V.sheet.treasure !== t) return;
+  if (card) {
+    if (!picsOf(card, true).length) card.images = tc.images;
+    V.sheet.card = card;
+    const pr = await getPrices(card).catch(() => null);
+    if (!V.sheet || V.sheet.treasure !== t) return;
+    V.sheet.price = pr && Object.keys(pr.prices).length ? pr : tpr;
+  } else V.sheet.price = tpr;
+  V.sheet.finding = false; V.sheet.found = !!card; V.sheet.loading = false;
+  const ks = Object.keys(V.sheet.price.prices);
+  V.sheet.variant = vk && ks.includes(vk) ? vk : defaultVariant(V.sheet.price.prices);
+  renderLayer();
+}
+// put the open card in a binder (the one showing, or another one picked by name)
+function keepCard(who) {
+  const sh = V.sheet, c = sh.card, pr = sh.price || { prices: {} };
+  const v = sh.variant || '';
+  const same = who.cards.find((x) => x.id === c.id && (x.v || '') === v);
+  if (same) { same.q = Math.min(99, same.q + sh.qty); same.p = pr.prices[v] ?? same.p; same.a = pr.at || same.a; }
+  else who.cards.push(fixCard({ id: c.id, n: c.name, s: c.set && c.set.name, u: c.number, t: c.set && c.set.printedTotal, r: c.rarity || '', m: cardImg(c), L: cardImg(c, true), m2: safeUrl(c.images && c.images.alt), L2: safeUrl(c.images && c.images.altL), v, p: v ? pr.prices[v] : null, a: pr.at, q: sh.qty, d: Date.now(), ...(Array.isArray(c.types) || c.supertype ? { y: c.types || [], g: kindOfSuper(c.supertype) } : {}), z: (c.set && c.set.releaseDate) || '', ...(sh.treasure ? { tp: sh.treasure.pid } : {}) }));
+  if (sh.treasure && who.wish) who.wish = who.wish.filter((w) => w.pid !== sh.treasure.pid); // a wish come true
+}
+function treasureSheetHTML(sh) {
+  const p = me(), t = sh.treasure, wished = p && wishOf(p, t.pid), have = p && hasTreasure(p, t);
+  const wishBtn = have ? '' : `<button class="btn ghost sm wishbtn" data-act="wish">${wished ? '💫 On the wish list · take it off' : '💫 Add to wish list'}</button>`;
+  if (sh.finding) return `<div class="status" style="justify-content:flex-start;padding:4px 0"><span class="spin"></span>Looking it up…</div>${wishBtn}`;
+  if (!sh.found) return `<p class="muted small" style="margin:0">I couldn't find this card's details, so it can't go in a binder yet. It can go on the wish list.</p>${wishBtn}`;
+  return `${have ? `<div style="font-weight:700;color:var(--aqua)">✅ ${esc(p.name)} has this one!</div>` : ''}
+    <div class="row"><div class="step" aria-label="How many"><button data-act="qty" data-d="-1" aria-label="One less">−</button><span>${sh.qty}</span><button data-act="qty" data-d="1" aria-label="One more">+</button></div>
+      <button class="btn gold" data-act="add" style="flex:1">⭐ I have it! Keep it</button></div>
+    ${S.players.length > 1 ? '<button class="btn ghost sm" data-act="keepOther" style="justify-self:start">🔁 Keep in another binder</button>' : ''}${wishBtn}`;
+}
+function drawKeepTo() {
+  const sh = V.sheet, m = V.modal;
+  if (!sh || !m) return;
+  V.modal.html = `<h2>Keep ${esc(sh.card.name)} in…</h2>
+    <div class="give">${S.players.map((o) => `<button class="${o.id === m.keepTo ? 'on' : ''}" data-act="keepPick" data-id="${esc(o.id)}" style="--c:${BADGES[o.badge][1]}" aria-pressed="${o.id === m.keepTo}"><span class="mini" aria-hidden="true">${badgeArt(o.badge)}</span><span><b>${esc(o.name)}</b><em>${count(o)} card${count(o) === 1 ? '' : 's'} · about ${money(worth(o))}</em></span></button>`).join('')}</div>
+    <div class="row"><button class="btn gold" data-act="keepYes" ${m.keepTo ? '' : 'disabled'} style="flex:1">${m.keepTo ? `Keep in ${esc((S.players.find((o) => o.id === m.keepTo) || {}).name || '')}'s binder` : 'Pick a binder'}</button><button class="btn ghost sm" data-act="closeModal">Cancel</button></div>`;
+  renderLayer();
+}
+
 function renderType(p) {
   const R = V.results;
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h2>${R && R.read ? 'Is it one of these?' : 'Find a card'}</h2><button class="chip" data-act="binder">← Back to binder</button></div>
@@ -1218,7 +1348,8 @@ function renderLayer() {
           : each != null ? `<div class="muted small">Worth about${q > 1 ? ' (each)' : ''}</div><div class="big">${money(each)}</div>${q > 1 ? `<div style="font-weight:700;margin-top:4px">All ${q}: ${money(each * q)}</div>` : ''}<div class="src">${esc(pr.src)}, ${esc(niceDate(pr.at))}. A guess, not a promise.</div>`
           : '<div style="font-weight:700">No price for this card yet.</div><div class="src">New or very rare cards sometimes don\'t have one. You can still keep it.</div>'}</div>
         ${ks.length > 1 ? `<div><div style="font-weight:700;margin-bottom:8px">Which kind is yours?</div><div class="kinds">${ks.map((k) => `<button class="kind${k === sh.variant ? ' on' : ''}" data-act="variant" data-k="${esc(k)}"><span>${esc(vName(k))}</span><em>${money(pr.prices[k])}</em></button>`).join('')}</div></div>` : ''}
-        ${sh.mode === 'add' ? `<div class="row"><div class="step" aria-label="How many"><button data-act="qty" data-d="-1" aria-label="One less">−</button><span>${sh.qty}</span><button data-act="qty" data-d="1" aria-label="One more">+</button></div>
+        ${sh.treasure ? treasureSheetHTML(sh)
+          : sh.mode === 'add' ? `<div class="row"><div class="step" aria-label="How many"><button data-act="qty" data-d="-1" aria-label="One less">−</button><span>${sh.qty}</span><button data-act="qty" data-d="1" aria-label="One more">+</button></div>
             <button class="btn gold" data-act="add" ${sh.loading ? 'disabled' : ''} style="flex:1">⭐ Keep it</button></div>
             <button class="chip" data-act="closeSheet" style="justify-self:start">Not my card</button>`
           : `<div class="row"><div class="step" aria-label="How many"><button data-act="ownQty" data-d="-1" aria-label="One less">−</button><span>${sh.owned.q}</span><button data-act="ownQty" data-d="1" aria-label="One more">+</button></div>
@@ -1283,15 +1414,36 @@ document.addEventListener('click', async (e) => {
   else if (a === 'qty') { V.sheet.qty = Math.max(1, Math.min(99, V.sheet.qty + +t.dataset.d)); renderLayer(); }
   else if (a === 'ownQty') { const c = p.cards.find((x) => x.k === V.sheet.owned.k); if (c) { c.q = Math.max(1, Math.min(99, c.q + +t.dataset.d)); save(); render(); } }
   else if (a === 'add') {
-    const sh = V.sheet, c = sh.card, pr = sh.price || { prices: {} };
-    const v = sh.variant || '';
-    const same = p.cards.find((x) => x.id === c.id && (x.v || '') === v);
-    if (same) { same.q = Math.min(99, same.q + sh.qty); same.p = pr.prices[v] ?? same.p; same.a = pr.at || same.a; }
-    else p.cards.push(fixCard({ id: c.id, n: c.name, s: c.set && c.set.name, u: c.number, t: c.set && c.set.printedTotal, r: c.rarity || '', m: cardImg(c), L: cardImg(c, true), m2: safeUrl(c.images && c.images.alt), L2: safeUrl(c.images && c.images.altL), v, p: v ? pr.prices[v] : null, a: pr.at, q: sh.qty, d: Date.now(), ...(Array.isArray(c.types) || c.supertype ? { y: c.types || [], g: kindOfSuper(c.supertype) } : {}), z: (c.set && c.set.releaseDate) || '' }));
+    const sh = V.sheet, c = sh.card;
+    keepCard(p);
     save();
-    V.sheet = null; V.results = null;
+    V.sheet = null;
     toast(`${c.name} is in your binder! ⭐`);
+    if (sh.treasure) { render(); return; }
+    V.results = null;
     go('binder');
+  }
+  else if (a === 'treasure') { V.tre.n = 48; go('treasure'); if (V.tre.list) { V.tre.list = null; V.tre.loading = false; loadTreasure(); } }
+  else if (a === 'tsort') { V.tre.sort = t.dataset.k; V.tre.n = 48; render(); }
+  else if (a === 'tshow') { V.tre.show = t.dataset.k; V.tre.n = 48; render(); }
+  else if (a === 'tmore') { V.tre.n += 48; render(); }
+  else if (a === 'openTreasure') openTreasure(+t.dataset.pid);
+  else if (a === 'wish') {
+    const tr = V.sheet && V.sheet.treasure; if (!tr || !p) return;
+    p.wish = p.wish || [];
+    if (wishOf(p, tr.pid)) { p.wish = p.wish.filter((w) => w.pid !== tr.pid); toast('Taken off the wish list.'); }
+    else { p.wish.unshift({ pid: tr.pid, n: tr.name, s: tr.s, u: tr.num, p: tr.p, v: tr.v || '', d: Date.now() }); p.wish = p.wish.slice(0, 300); toast(`${tr.name} is on ${p.name}'s wish list! 💫`); }
+    save(); render();
+  }
+  else if (a === 'keepOther') { V.modal = { keepTo: '' }; drawKeepTo(); }
+  else if (a === 'keepPick') { V.modal.keepTo = t.dataset.id; drawKeepTo(); }
+  else if (a === 'keepYes') {
+    const who = S.players.find((o) => o.id === V.modal.keepTo); if (!who || !V.sheet) return;
+    const nm = V.sheet.card.name;
+    keepCard(who); save();
+    V.modal = null; V.sheet = null;
+    toast(`${nm} is in ${who.name}'s binder! ⭐`);
+    render();
   }
   else if (a === 'remove') {
     const k = V.sheet.owned.k, n = V.sheet.card.name;
@@ -1361,7 +1513,7 @@ document.addEventListener('error', (e) => {
   im.replaceWith(ph);
 }, true);
 document.addEventListener('input', (e) => { if (e.target.id === 'bq') { V.f.q = e.target.value; const g = $('#gridWrap'), p = me(); if (g && p) g.innerHTML = gridHTML(p); } });
-document.addEventListener('change', (e) => { if (e.target.id === 'fset' || e.target.id === 'frar') { V.f[e.target.id === 'fset' ? 'set' : 'rar'] = e.target.value; render(); return; } if (e.target.id === 'photo') { fromPhoto(e.target.files && e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('change', (e) => { if (e.target.id === 'tset') { V.tre.set = e.target.value; V.tre.n = 48; render(); return; } if (e.target.id === 'fset' || e.target.id === 'frar') { V.f[e.target.id === 'fset' ? 'set' : 'rar'] = e.target.value; render(); return; } if (e.target.id === 'photo') { fromPhoto(e.target.files && e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (V.modal) { V.modal = null; renderLayer(); } else if (V.sheet) { V.sheet = null; renderLayer(); } }
   if (e.key === 'Enter' && V.modal && document.activeElement && document.activeElement.id === 'pname') { e.preventDefault(); $('[data-act="createPlayer"]', layer).click(); }
