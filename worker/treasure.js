@@ -99,5 +99,5 @@ export async function handleTreasure(request, env) {
   await tEnsure(env.DB);
   const { results } = await env.DB.prepare(`SELECT pid, name, set_name AS s, num, rarity AS r, variant AS v, price AS p, released AS z FROM cardscout_treasure ORDER BY price DESC LIMIT ${LIST_MAX}`).all();
   const at = +(await getState(env.DB, 'at') || 0);
-  return tjson({ cards: results, at, src: 'TCGplayer market prices via TCGCSV' }, 200, 'public, max-age=1800');
+  return tjson({ cards: results, at, src: 'TCGplayer market prices via TCGCSV' }, 200, results.length ? 'public, max-age=600' : 'no-store');
 }
