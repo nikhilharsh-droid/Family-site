@@ -32,7 +32,7 @@ Each page is a single self-contained HTML file (inline CSS and JS, no build step
 | `/chess/` | `chess/index.html`, `chess/engine.js` (rules) | Chess Club: two-player chess, six board themes, puzzles from the free Lichess puzzle API (built-in fallback set if Lichess is down) | Browser (`chess.*` keys) plus shared stats via `/api/chess/*` |
 | `/draw/` | `draw/index.html` | Doodle Studio: drawing, comic and coloring pages | Browser only (`doodle.*` keys). The same file also runs inside the private family area, where it can post drawings to the art wall. |
 | `/hello-hatch/` | `hello-hatch/index.html` | Hello Hatch: language game (Spanish, Chinese, Hindi); progress is per language | Browser (`hellohatch.v1`) plus `/api/hellohatch` |
-| `/cards/` | `cards/index.html`, `cards/read.js`, `cards/names.js` (Pokémon names), `cards/other-names.js` (Trainer and Energy names), `cards/ptcg-sets.json`, `cards/reader/` | Card Scout: Pokémon card lookup (Pokémon, Trainer and Energy cards). The camera picture is read by a picture model on Workers AI through `/api/cards/read` (never saved); if that can't answer, the card is read on the device (a basic Energy by its colour) (Tesseract in `cards/reader/`, see its README). `?reader=old` switches one browser to the on-device reader, `?reader=new` back. Per-kid binders with a running total. | Browser (`cardscout.v1`) plus `/api/cards` |
+| `/cards/` | `cards/index.html`, `cards/read.js`, `cards/names.js` (Pokémon names), `cards/other-names.js` (Trainer and Energy names), `cards/ptcg-sets.json`, `cards/reader/` | Card Scout: Pokémon card lookup (Pokémon, Trainer and Energy cards). The camera reads a card's name and number on the device (a basic Energy by its colour) (Tesseract in `cards/reader/`, see its README). Per-kid binders with a running total. | Browser (`cardscout.v1`) plus `/api/cards` |
 | `/privacy` | `privacy.html` | What the site keeps. **Update it** when a game starts saving something new. | |
 | any wrong address | `404.html` | Kid-friendly missing page with game links | |
 | `/status.json` | `worker/index.js` | Health check: which version of key pages is served, art wall count, backup state, music search check | |
@@ -61,7 +61,6 @@ When you add a game: give it its own folder with an `index.html`, add a tile to 
 | `GET /api/hellohatch`, `PUT /api/hellohatch/{id}` | `hellohatch-api.js` | All Hello Hatch players, or save one player's whole save |
 | `GET /api/cards`, `PUT /api/cards/{id}` | `cards-api.js` | All Card Scout binders, or save one collector's binder |
 | `GET /api/cards/lookup?u=` | `cards-api.js` | Backup route for card lookups when the browser can't reach the card databases. Only passes on read-only addresses on the two card APIs. |
-| `POST /api/cards/read` | `cards-api.js` | Card reader: takes one JPEG of a card (300 KB max), asks Workers AI (`@cf/meta/llama-4-scout-17b-16e-instruct`, about 23 neurons a read) for its name and number, and throws the picture away. Capped at 300 reads a day (UTC, counted in `cardscout_reads`); over the cap or the account's free AI allowance it answers 429 and the page uses its on-device reader. Needs the `AI` binding in `wrangler.jsonc`. |
 | `POST /api/cards/img`, `GET /api/cards/img/{card}/{s\|l}` | `cards-api.js` | Saves and serves a copy of each kept card's official picture (small `s` and large `l`), so binders still show pictures if the picture servers are down. Never camera photos. |
 | `GET /api/featured`, `GET /featured/{id}.jpg` | `index.js` | Art wall: only drawings a family member chose to feature |
 | `GET /status.json` | `index.js` | Health check |
@@ -78,7 +77,6 @@ One Cloudflare D1 database (named `pawsandkeys`, bound as `DB`) is **shared by a
 | `hellohatch_players` | this site | One row per Hello Hatch player: `data` (JSON save), `updated_at` (ms), `deleted` |
 | `cardscout_players` | this site | One row per Card Scout collector, same shape |
 | `cardscout_images` | this site | Saved card pictures (capped at about 1.5 GB and 6,000 rows) |
-| `cardscout_reads` | this site | How many cards the card reader read each day (no pictures) |
 | `art` | family area | Drawings; this site only reads featured ones |
 | `music_songs`, `music_favs` | family area | Music search memory and favourites |
 | `meta` | family area | Backup status |
